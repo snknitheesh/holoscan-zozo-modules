@@ -176,6 +176,8 @@ void TrajectoryViewOp::setup(holoscan::OperatorSpec& spec) {
                       static_cast<std::uint64_t>(view_height(config_.width, config_.height));
   spec.output(view, "view")
       .produces_tensor(host_tensor(3U, pixels * 4U))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {holoscan::schema::ImageEncoding_RGBA8})
       .payload_options(holoscan::PayloadOptions{
           .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
       });

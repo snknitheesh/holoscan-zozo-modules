@@ -117,11 +117,18 @@ void ResizeOp::setup(holoscan::OperatorSpec& spec) {
   // drop-oldest one too (the newest two); give a live edge queue_depth 1 to
   // keep only the newest image.
   spec.input(image, "image").queue_depth(2U);
-  spec.output(resized, "resized")
-      .produces_tensor(detail::output_spec(config_.output_format, max_bytes(config_)))
-      .payload_options(holoscan::PayloadOptions{
-          .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
-      });
+  auto& out = spec.output(resized, "resized")
+                  .produces_tensor(detail::output_spec(config_.output_format, max_bytes(config_)));
+  // The encoding sent: the output format's, or without one the input's.
+  if (config_.output_format) {
+    out.produces_field(holoscan::schema::ImageFields::encoding,
+                       {detail::encoding_of(*config_.output_format)});
+  } else {
+    out.preserves_field(image, holoscan::schema::ImageFields::encoding);
+  }
+  out.payload_options(holoscan::PayloadOptions{
+      .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
+  });
   // The camera info ports exist only when configured: an unwired input fails
   // compile(), and an emit into an unconnected output fails.
   if (config_.with_camera_info) {

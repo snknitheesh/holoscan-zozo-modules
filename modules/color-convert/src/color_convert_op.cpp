@@ -47,6 +47,8 @@ void ColorConvertOp::setup(holoscan::OperatorSpec& spec) {
       .produces_tensor(detail::output_spec(
           config_.output_format,
           packed_size(config_.output_format, config_.max_width, config_.max_height)))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {detail::encoding_of(config_.output_format)})
       .payload_options(holoscan::PayloadOptions{
           .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
       });

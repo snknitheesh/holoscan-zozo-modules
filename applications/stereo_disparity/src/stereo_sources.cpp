@@ -144,9 +144,15 @@ void SyntheticStereoSourceOp::setup(holoscan::OperatorSpec& spec) {
   spec.output(stereo_camera_info, "stereo_camera_info");
   spec.output(left, "left")
       .produces_tensor(tensor_spec(memory, kUInt8, rank, bytes))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {config_.color ? holoscan::schema::ImageEncoding_RGB8
+                                     : holoscan::schema::ImageEncoding_MONO8})
       .payload_options(image_payload());
   spec.output(right, "right")
       .produces_tensor(tensor_spec(memory, kUInt8, rank, bytes))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {config_.color ? holoscan::schema::ImageEncoding_RGB8
+                                     : holoscan::schema::ImageEncoding_MONO8})
       .payload_options(image_payload());
 }
 
@@ -317,13 +323,19 @@ void RecordingSourceOp::setup(holoscan::OperatorSpec& spec) {
   spec.output(stereo_camera_info, "stereo_camera_info");
   spec.output(left, "left")
       .produces_tensor(tensor_spec(holoscan::MemoryKind::kHost, kUInt8, 2U, pixels))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {holoscan::schema::ImageEncoding_MONO8})
       .payload_options(image_payload());
   spec.output(right, "right")
       .produces_tensor(tensor_spec(holoscan::MemoryKind::kHost, kUInt8, 2U, pixels))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {holoscan::schema::ImageEncoding_MONO8})
       .payload_options(image_payload());
   if (config_.depth) {
     spec.output(depth, "depth")
         .produces_tensor(tensor_spec(holoscan::MemoryKind::kHost, kUInt16, 2U, pixels * 2U))
+        .produces_field(holoscan::schema::ImageFields::encoding,
+                        {holoscan::schema::ImageEncoding_MONO16})
         .payload_options(image_payload());
   }
 }
