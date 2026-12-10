@@ -169,7 +169,7 @@ wait for the GPU.
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-tsdf 1.0 REQUIRED CONFIG)  # Finds holoscan-messages too.
 target_link_libraries(my_app PRIVATE holoscan::tsdf)
 ```
@@ -314,7 +314,7 @@ of outputs.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13 (with its CUB, BSD-3-Clause,
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13 (with its CUB, BSD-3-Clause,
   header-only), CMake 4.0 or later and a C++20 compiler.
 - [holoscan-messages](../messages/) 1.x, installed or built in the same tree.
 - GPU memory for the volume (see [The volume](#the-volume)).

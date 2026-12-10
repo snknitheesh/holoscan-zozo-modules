@@ -174,7 +174,7 @@ Existing demosaics considered, and why the module does not use them:
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-isp 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::isp)
 ```
@@ -301,7 +301,7 @@ sharpening's second stage in the tile.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 
 The module downloads nothing and needs no models or data.

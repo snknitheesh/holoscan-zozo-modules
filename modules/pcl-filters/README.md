@@ -166,7 +166,7 @@ points start, and each point looks up its neighbor cells by binary search.
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-pcl-filters 1.0 REQUIRED CONFIG)  # Finds holoscan-messages too.
 target_link_libraries(my_app PRIVATE holoscan::pcl_filters)
 ```
@@ -282,7 +282,7 @@ same flying pixels here.
 ## Requirements
 
 - [holoscan-messages](../messages/), installed.
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler. CUB, header-only, comes from the CCCL found first on the include path: the SDK's
   (CCCL 3.3.3 in SDK 5.0.0), then the CUDA Toolkit's.
 

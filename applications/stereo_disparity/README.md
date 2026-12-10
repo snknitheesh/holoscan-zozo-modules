@@ -23,7 +23,7 @@ and `find_package(holoscan-messages)`.
 ## Requirements
 
 - holoscan-stereo-disparity and holoscan-messages, installed (see
-  [its README](../../modules/stereo-disparity/README.md)), and what they need: Holoscan SDK 5.0 with Core, Sensor I/O and Visualization (Testing for the
+  [its README](../../modules/stereo-disparity/README.md)), and what they need: Holoscan SDK 5.1 with Core, Sensor I/O and Visualization (Testing for the
   tests), CUDA 13, VPI 4.1, CMake 4.0 or later and a C++20 compiler.
 - A display for the HoloViz window; without one, run with `--display false`.
 - For the recording mode, a recording (below).

@@ -201,7 +201,7 @@ similar agreement with the camera, and much better coverage where the camera's p
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-messages 1.0 REQUIRED CONFIG)
 find_package(holoscan-foundation-stereo 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::foundation_stereo holoscan::messages)
@@ -276,7 +276,7 @@ Orin a frame comes about every 160 ms.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10; Testing
+- Holoscan SDK 5.1 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10; Testing
   for the tests), CUDA 13, CMake 4.0 or later and a C++20 compiler.
 - [holoscan-messages](../messages/) 1.0, installed or built in the same tree.
 - For the model only: Python 3.12 and the network; to export another size, PyTorch in an environment

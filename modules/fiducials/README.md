@@ -233,7 +233,7 @@ several times as long:
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-fiducials 1.0 REQUIRED CONFIG)  # Finds holoscan-messages too.
 target_link_libraries(my_app PRIVATE holoscan::fiducials)   # add holoscan::fiducials_overlay for the overlay
 ```
@@ -288,7 +288,7 @@ are the module's public API for all of 1.x; the overlay's drawing is internal.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Visualization for the overlay; Testing for the tests),
+- Holoscan SDK 5.1 (Core and Sensor I/O; Visualization for the overlay; Testing for the tests),
   [holoscan-messages](../messages/) 1.0, CUDA 13, CMake 4.0 or later and a C++20 compiler.
   Nothing else: no OpenCV.
 - The `cuda` backend needs a CUDA-capable GPU; the `cpu` backend on host images needs none.

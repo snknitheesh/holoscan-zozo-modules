@@ -161,7 +161,7 @@ when the camera moves less than a voxel per frame: around the same path in 300 f
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-icp 1.0 REQUIRED CONFIG)  # Finds holoscan-messages 1.x too.
 target_link_libraries(my_app PRIVATE holoscan::icp)
 ```
@@ -213,7 +213,7 @@ camera_info file for `CameraInfoSourceOp`.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13 with its CUB and NVTX,
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13 with its CUB and NVTX,
   CMake 4.0 or later and a C++20 compiler.
 - [holoscan-messages](../messages/) 1.x, installed (or in the same build).
 

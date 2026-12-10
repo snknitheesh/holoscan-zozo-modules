@@ -83,7 +83,7 @@ live in the consumer's build. For that to work, a module must:
    exception: `holohub_configure_deb()` writes its CPack configuration to
    `${CMAKE_BINARY_DIR}/pkg/`, where `holoscan package` and the release workflow look for it.
 4. **Find the SDK with the components it needs, unconditionally.**
-   `find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ...)` loads only what is not loaded yet:
+   `find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ...)` loads only what is not loaded yet:
    the SDK's config skips every `holoscan::` target that is already defined, whether the consumer
    imported it or another module did, so finding it again is safe and cheap. Do not guard the call
    with `if(NOT holoscan_FOUND)` or `if(NOT TARGET holoscan::core)`: the consumer may have found

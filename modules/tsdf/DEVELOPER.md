@@ -4,7 +4,7 @@
 
 ```text
 tsdf/
-├── CMakeLists.txt          Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt          Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json           Module metadata (urn:holoscan:module:v2)
 ├── NOTICE                  Third-party notices (CUB, the marching cubes table)
 ├── README.md               What it does, how to use it, accuracy and performance
@@ -47,7 +47,7 @@ plain `cmake --install` produces a usable package. The Debian packaging keeps th
 | Package | `<prefix>/lib/cmake/holoscan-tsdf/holoscan-tsdf-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-tsdf)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-tsdf`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0), holoscan-messages (<< 2)` |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), holoscan-messages 1.x (found, or the in-tree target when the repository root added it first; a PUBLIC dependency), the CUDA runtime, CUB from the CCCL on the include path (header-only) |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), holoscan-messages 1.x (found, or the in-tree target when the repository root added it first; a PUBLIC dependency), the CUDA runtime, CUB from the CCCL on the include path (header-only) |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin with JetPack 7.2) |
 | Test labels | `tsdf` and `gpu` on all; `benchmark` on `tsdf_benchmark` |
 

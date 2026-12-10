@@ -44,7 +44,7 @@ if(HOLOSCAN_MONO_DEPTH_BUILD_TESTING)
   # The operator tests use the SDK's operator test harness.
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
 # The camera info messages of the metric outputs: in this build when the repository root
 # added holoscan-messages before this module, else installed.

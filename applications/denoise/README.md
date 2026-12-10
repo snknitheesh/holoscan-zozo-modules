@@ -23,7 +23,7 @@ flowchart LR
 ## Requirements
 
 - holoscan-denoise, installed (see [its README](../../modules/denoise/README.md)), and what it
-  needs: Holoscan SDK 5.0 with Core and Sensor I/O (Visualization for the display), CUDA 13, CMake
+  needs: Holoscan SDK 5.1 with Core and Sensor I/O (Visualization for the display), CUDA 13, CMake
   4.0 or later and a C++20 compiler.
 
 The demo downloads nothing and needs no models or data: it renders its frames.

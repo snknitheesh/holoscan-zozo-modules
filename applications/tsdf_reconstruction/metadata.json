@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-tsdf demo, with a synthetic RGB-D camera, ground-truth reporters, a HoloViz view and a PLY export."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

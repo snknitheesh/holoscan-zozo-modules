@@ -4,7 +4,7 @@
 
 ```text
 normals/
-├── CMakeLists.txt                 Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt                 Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                  Module metadata (urn:holoscan:module:v2)
 ├── cmake/                         Package config template; the CLI template's Debian helper
 ├── include/holoscan/normals/  Installed public API
@@ -33,7 +33,7 @@ hold a hyphen, so the headers, namespace and target say `normals`.
 | Consumer form | `find_package(holoscan-normals)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-normals`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)`, `holoscan-messages` 1.x and `libcudart.so.13-dev` |
 | Module dependencies | holoscan-messages 1.0 (`holoscan::messages`, PUBLIC: the ports carry its `PointCloud`); linked when the including project defines it, else found installed |
-| External dependencies | Holoscan SDK 5.0 (`core` PUBLIC, `sensor_io` PRIVATE; `testing` for the tests), the CUDA runtime, CUB from the CUDA Toolkit (header-only, BSD-3-Clause, compiled in: see NOTICE) |
+| External dependencies | Holoscan SDK 5.1 (`core` PUBLIC, `sensor_io` PRIVATE; `testing` for the tests), the CUDA runtime, CUB from the CUDA Toolkit (header-only, BSD-3-Clause, compiled in: see NOTICE) |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 | Test labels | `normals` and `gpu` on all; `benchmark` on `normals_benchmark` |
 

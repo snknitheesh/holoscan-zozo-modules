@@ -64,7 +64,7 @@ if(HOLOSCAN_YOLO26_BUILD_TESTING)
   # The operator tests use the SDK's operator test harness.
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
 
 # holoscan::yolo26: Yolo26DetectionOp and Yolo26SegmentationOp, their letterbox, decode

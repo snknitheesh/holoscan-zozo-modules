@@ -4,7 +4,7 @@
 
 ```text
 pcl-filters/
-├── CMakeLists.txt                 Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt                 Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                  Module metadata (urn:holoscan:module:v2)
 ├── cmake/                         Package config template; the CLI template's Debian helper
 ├── include/holoscan/pcl_filters/  Installed public API
@@ -33,7 +33,7 @@ hold a hyphen, so the headers, namespace and target say `pcl_filters`.
 | Consumer form | `find_package(holoscan-pcl-filters)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-pcl-filters`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)` |
 | Module dependencies | holoscan-messages (`module.dependencies`): `holoscan::messages` from the same build when the repository root added it, otherwise its installed package; the package config finds it for consumers |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, CUB (header-only, BSD-3-Clause) from the CCCL found first on the include path: the SDK's, then the CUDA Toolkit's |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, CUB (header-only, BSD-3-Clause) from the CCCL found first on the include path: the SDK's, then the CUDA Toolkit's |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, with JetPack 7.2) |
 | Test labels | `pcl_filters` and `gpu` on all |
 

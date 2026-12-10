@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-apriltag demo, with a synthetic source checked against ground truth and a HoloViz overlay."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

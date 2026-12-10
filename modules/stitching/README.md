@@ -183,7 +183,7 @@ of the GPU's additions. A camera with no overlap keeps gain 1. `Stitcher::gains(
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-messages 1.0 REQUIRED CONFIG)
 find_package(holoscan-stitching 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::stitching holoscan::messages)
@@ -296,7 +296,7 @@ this table on any machine (see [DEVELOPER.md](DEVELOPER.md)).
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 - [holoscan-messages](../messages/) 1.x, installed, or added to the same build first (the
   repository root does that).

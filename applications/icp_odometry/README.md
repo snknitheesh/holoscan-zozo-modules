@@ -26,7 +26,7 @@ flowchart LR
 ## Requirements
 
 - holoscan-icp, holoscan-point-cloud 2.x and holoscan-messages, installed (see their READMEs), and
-  what they need: Holoscan SDK 5.0 with Core, Sensor I/O and, for the display, Visualization; CUDA
+  what they need: Holoscan SDK 5.1 with Core, Sensor I/O and, for the display, Visualization; CUDA
   13, CMake 4.0 or later and a C++20 compiler.
 
 The demo downloads nothing and needs no data: it renders its frames, and writes the camera's

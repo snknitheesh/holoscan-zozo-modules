@@ -29,7 +29,7 @@ cameras' view it is black.
 ## Requirements
 
 - holoscan-messages and holoscan-stitching, installed (see
-  [its README](../../modules/stitching/README.md)), and what they need: Holoscan SDK 5.0 with Core,
+  [its README](../../modules/stitching/README.md)), and what they need: Holoscan SDK 5.1 with Core,
   Sensor I/O and Visualization, CUDA 13, CMake 4.0 or later and a C++20 compiler.
 - A display for the window; the offscreen and headless modes need none.
 

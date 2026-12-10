@@ -4,7 +4,7 @@
 
 ```text
 stitching/
-├── CMakeLists.txt               Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt               Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                Module metadata (urn:holoscan:module:v2)
 ├── cmake/                       Package config template; the CLI template's Debian helper
 ├── include/holoscan/stitching/  Installed public API
@@ -35,7 +35,7 @@ stitching/
 | Package | `<prefix>/lib/cmake/holoscan-stitching/holoscan-stitching-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-stitching)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-stitching`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0, << 2)` |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, holoscan-messages 1.x (linked publicly: `StitchOp`'s ports carry its `CameraInfo`; the config re-finds it) |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, holoscan-messages 1.x (linked publicly: `StitchOp`'s ports carry its `CameraInfo`; the config re-finds it) |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 | Test labels | `stitching` and `gpu`, or `stitching` and `host` |
 

@@ -192,7 +192,7 @@ overlap Ultralytics' FP32 ones by at least 0.996.
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-yolo26 1.1 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::yolo26)   # add holoscan::yolo26_overlay for the overlay
 ```
@@ -346,7 +346,7 @@ isolated environment, as above, and review what it installs.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10;
+- Holoscan SDK 5.1 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10;
   Visualization for the overlay; Testing for the tests), CUDA 13, CMake 4.0 or later and a C++20
   compiler.
 - For the model only: Python 3.12 or later and, in a separate environment, the `ultralytics`
