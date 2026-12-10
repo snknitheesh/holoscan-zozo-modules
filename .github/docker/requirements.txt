@@ -53,23 +53,23 @@ cupy-cuda13x==14.2.0 \
     --hash=sha256:f9a2a55abf889f6df68b5f62cd5f3ec4a2f305ac57ed09becd52e16201edcd86 \
     --hash=sha256:ff0bdebd1b43c0c6db53095784c787c4e4eae671356cf521c4b7482ed78a1a7e
     # via holoscan-core-cu13
-holoscan-cli==5.0.0 \
-    --hash=sha256:e5a41344d620ab1c8dddfe499867cc3d37e882e65a06fce87ed4daab90ee6450
+holoscan-cli==5.1.0 \
+    --hash=sha256:f16c38fe524bdea708cc15467c620a1556ea7a4a10eed8b848bba0f415cec8bc
     # via -r requirements.in
-holoscan-core-cu13==5.0.0 \
-    --hash=sha256:af71d49439ba3f93c664059faabaa916faae0f9ac8a59699e8e7a289b57cf358 \
-    --hash=sha256:e12b983638dc36206ea178f95db46cdbb6f03db5e6bd5a1de4023c74aa12de5b
+holoscan-core-cu13==5.1.0 \
+    --hash=sha256:03d8150d44c920202f83840d983c4395a66b195e1003fe044c492ac231fbde7f \
+    --hash=sha256:aad3c0a70a79142dbd11a0d3ae9bb61bed2a2f489f0f1fe11bd71449572d1425
     # via
     #   -r requirements.in
     #   holoscan-inference-cu13
     #   holoscan-visualization-cu13
-holoscan-inference-cu13==5.0.0 \
-    --hash=sha256:109aaa0ab960ea6b3691a5414b1923ecfe5bec14ac5fe9f3aa1fafdfaca5c354 \
-    --hash=sha256:9bbbe38f69b98483ef1ddb24da2c534dbaf98de83f9d1afdc0c983c565396641
+holoscan-inference-cu13==5.1.0 \
+    --hash=sha256:958edc5e3f431ddc6e6b7c1ca779b49214be57fd6b30017f719274bb3cf2bdcf \
+    --hash=sha256:b8fd953bd63519d90f899e887d15ec6a4c6265cb2ed481ed9b0719abe5b2b9b9
     # via -r requirements.in
-holoscan-visualization-cu13==5.0.0 \
-    --hash=sha256:0c15fc92baf03b117ad77b0948f82246645bbee3487e673de87db26c2e16bb21 \
-    --hash=sha256:c43ef530a10a78dabf68a9dd605b35c51b31165fa3d9d8ff847488c2c2510a11
+holoscan-visualization-cu13==5.1.0 \
+    --hash=sha256:5c20e39cc62d00327da6236c505be1dad7f1978c3210bb596fe30f483cdb8f68 \
+    --hash=sha256:b7d3e09bb025e4fca29818b6e7b4f06cacc36ec66d7e6960c28b4414ed4aa75c
     # via -r requirements.in
 numpy==2.5.4 \
     --hash=sha256:067374eb538c34c745436365cf7b0112595c1d326f21ce4ff340f61230239fbb \
