@@ -6,7 +6,7 @@ requires (see [Repository settings](#repository-settings)):
 | Check | Runs on | What it does |
 | --- | --- | --- |
 | `Lint` | GitHub-hosted `ubuntu-24.04` | Selects what to test (see [What a run tests](#what-a-run-tests)); then [prek](https://prek.j178.dev) (the hooks in `.pre-commit-config.yaml`), actionlint, the CI driver's unit tests, and the selected modules' and demos' SDK-free tests (`tests/host/`) |
-| `x86 GPU` | Self-hosted, labels `self-hosted, linux, x64, gpu` | `ci.py sdk --platform x86_64` in the CI image |
+| `x86 GPU` | Self-hosted, labels `self-hosted, linux, x64, gpu` | `ci.py sdk --platform x86_64`, then `ci.py root`, in the CI image |
 | `Jetson Thor` | Self-hosted, labels `self-hosted, linux, arm64, jetson, thor` | `ci.py sdk --platform jetson` in the CI image |
 | `Jetson Orin` | Self-hosted, labels `self-hosted, linux, arm64, jetson, orin` | `ci.py sdk --platform jetson` in the CI image |
 | `CI result` | GitHub-hosted `ubuntu-24.04` | Always runs, after the others; fails unless every one of them succeeded |
@@ -18,6 +18,11 @@ stopped after `modes.ci.run.timeout` seconds (default 900). Any failure fails th
 request's run stops at the first failure; the nightly run (and `ci.py sdk --keep-going`) goes on
 with every module and demo that does not depend on what failed, and ends with a table of what
 passed, failed and was skipped.
+
+`ci.py root` configures the repository root with each selected module enabled alone, by its
+`MODULE_holoscan_<name>` option and by its first `OP_<operator>`, as a consumer's `FetchContent`
+does, and checks that exactly that module and the modules it depends on are added. It only
+configures, so it runs on the x86 lane alone.
 
 ## What a run tests
 

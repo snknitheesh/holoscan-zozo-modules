@@ -18,10 +18,15 @@ applications/README.md), so adding one needs no workflow change:
           before it. Then, for each demo: build it against the installed modules, run
           its tests, and run its finite `ci` mode from metadata.json, which is killed
           after modes.ci.run.timeout seconds (default 900).
+  root    Configure the repository root, as a consumer's FetchContent does, with each
+          module alone (MODULE_holoscan_<name>) and with its first operator alone
+          (OP_<operator>), and check that exactly the module and the modules it
+          depends on are added. Configures only; every one runs, and any failure
+          fails the run.
   list    Print the modules in build order and the demos, with their dependencies.
 
-host and sdk take --selection, the JSON that select printed, and then test only what
-it names; sdk still builds and installs, without testing, the modules those depend
+host, sdk and root take --selection, the JSON that select printed, and then test only
+what it names; sdk still builds and installs, without testing, the modules those depend
 on. Every step must succeed. By default the first failure ends the run with a nonzero
 status; with --keep-going (always for a nightly selection), host and sdk go on with
 whatever does not depend on what failed, print a table of every project's outcome, and
@@ -790,6 +795,94 @@ def sdk_application(app: Project, mode: dict, build_root: Path, prefix: Path) ->
     run(command, cwd=cwd, timeout=ci_timeout(mode))
 
 
+# The root CMakeLists.txt says which modules it adds with this line.
+ROOT_ADDS = re.compile(r"holoscan-zozo-modules: adding (holoscan-[A-Za-z0-9_-]+) ")
+# Seconds one configure of the root may take.
+ROOT_CONFIGURE_TIMEOUT = 600
+
+
+def root_switches(module: Project) -> list[str]:
+    """The root options that enable `module` alone: MODULE_holoscan_<name>, and OP_ of
+    its first operator, if it names any."""
+    metadata = module.metadata["module"]
+    switches = [f"MODULE_{re.sub(r'[^A-Za-z0-9_]', '_', str(metadata.get('name')))}"]
+    operators = metadata.get("operator_names") or []
+    if isinstance(operators, list) and operators and isinstance(operators[0], str):
+        switches.append(f"OP_{operators[0]}")
+    return switches
+
+
+def configure_root(root: Path, build: Path, switch: str, expected: set[str]) -> None:
+    """Configure the repository root with only `switch` ON, and check that it adds
+    exactly the modules `expected` (by package name)."""
+    shutil.rmtree(build, ignore_errors=True)
+    command = [
+        "cmake",
+        "-S",
+        str(root),
+        "-B",
+        str(build),
+        *generator(),
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DBUILD_ALL=OFF",
+        f"-D{switch}=ON",
+    ]
+    print(f"+ {shlex.join(command)}", flush=True)
+    try:
+        result = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=ROOT_CONFIGURE_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        raise CiError(f"{switch}: configure timed out after {ROOT_CONFIGURE_TIMEOUT} s") from None
+    finally:
+        shutil.rmtree(build, ignore_errors=True)
+    output = result.stdout + result.stderr
+    if result.returncode:
+        print(output, flush=True)
+        raise CiError(f"{switch}: configure failed (exit status {result.returncode})")
+    added = set(ROOT_ADDS.findall(output))
+    for line in sorted(added):
+        print(f"  adds {line}")
+    if added != expected:
+        print(output, flush=True)
+        details = []
+        if expected - added:
+            details.append(f"did not add {', '.join(sorted(expected - added))}")
+        if added - expected:
+            details.append(f"also added {', '.join(sorted(added - expected))}")
+        raise CiError(f"{switch}: the root {' and '.join(details)}")
+
+
+def root_build(root: Path, build_root: Path, selection_json: str | None = None) -> int:
+    """Configure the repository root with each selected module enabled alone, by its
+    MODULE_ option and by one OP_ option, as a consumer does. Every configure runs."""
+    graph = load_graph(root)
+    selection = selected(graph, selection_json)
+    report = Report(keep_going=True)
+    for name in selection.modules:
+        module = graph.modules[name]
+        expected = {
+            graph.modules[n].metadata["module"].get("name")
+            for n in {name} | graph.dependencies({name})
+        }
+        for switch in root_switches(module):
+            section(f"{module.label}: the repository root with {switch} alone")
+            report.attempt(
+                f"{module.label} ({switch})",
+                lambda switch=switch, expected=expected: configure_root(
+                    root, build_root / "root" / switch, switch, expected
+                ),
+            )
+    if not selection.modules:
+        print("No modules selected; nothing to configure.")
+    report.finish()
+    return 0
+
+
 def list_projects(root: Path) -> int:
     """The modules in build order, then the demos, each with what it depends on."""
     graph = load_graph(root)
@@ -804,7 +897,7 @@ def list_projects(root: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["select", "host", "sdk", "list"])
+    parser.add_argument("command", choices=["select", "host", "sdk", "root", "list"])
     parser.add_argument(
         "--build-root", type=Path, default=ROOT / "build-ci", help="where builds go"
     )
@@ -830,7 +923,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--selection",
         metavar="JSON",
-        help="host, sdk: test only what this selection, printed by select, names",
+        help="host, sdk, root: test only what this selection, printed by select, names",
     )
     parser.add_argument(
         "--keep-going",
@@ -848,6 +941,8 @@ def main(argv: list[str] | None = None) -> int:
             return host(ROOT, build_root, args.selection, args.keep_going)
         if args.command == "sdk":
             return sdk(ROOT, build_root, args.platform, args.selection, args.keep_going)
+        if args.command == "root":
+            return root_build(ROOT, build_root, args.selection)
         return list_projects(ROOT)
     except CiError as error:
         print(f"\nci.py: FAILED: {error}", file=sys.stderr)

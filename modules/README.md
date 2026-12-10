@@ -132,7 +132,8 @@ The root enables, whole, every module that an enabled module's `module.dependenc
 directly or not, adds each module after the modules it depends on, and fails on a cycle or a name
 that is not a module here, as CI does. A module that depends on another module of this collection
 links that module's `holoscan::` targets when they are defined (`if(TARGET holoscan::<other>)`),
-and otherwise finds its installed package.
+and otherwise finds its installed package. CI configures the root with each module alone, and with
+one of its operators alone, to check this (`ci.py root`).
 
 ## Releases and `binary_packages`
 

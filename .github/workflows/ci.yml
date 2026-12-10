@@ -5,6 +5,8 @@
 #   Lint         GitHub-hosted: selects what to test (below), then prek, actionlint,
 #                the CI driver's tests and the selected modules' and demos' SDK-free tests.
 #   x86 GPU      Self-hosted x86_64 runner with an NVIDIA GPU (driver R595 or newer).
+#                Also configures the repository root with each selected module alone,
+#                as a consumer's FetchContent does (`ci.py root`).
 #   Jetson Thor  Self-hosted Jetson Thor (JetPack 7.2).
 #   Jetson Orin  Self-hosted Jetson Orin (JetPack 7.2).
 #   CI result    GitHub-hosted, always runs: fails unless every job above
@@ -182,6 +184,18 @@ jobs:
           --image "$IMAGE_ID" --name "$CI_CONTAINER" --log "ci-x86_64.log"
           --docker-options "--gpus all"
           -- python3 .github/scripts/ci.py sdk --platform x86_64 --selection "$SELECTION"
+      # Configures only, a few seconds each, so one lane is enough. Also after a failure
+      # above: it does not depend on those builds.
+      - name: Configure the repository root with each selected module alone
+        if: ${{ !cancelled() && needs.lint.outputs.gpu == 'true' && steps.image.outcome == 'success' }}
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.id }}
+          SELECTION: ${{ needs.lint.outputs.selection }}
+        run: >-
+          exec python3 .github/scripts/ci_container.py run
+          --image "$IMAGE_ID" --name "$CI_CONTAINER-root" --log "ci-x86_64-root.log"
+          --docker-options "--gpus all"
+          -- python3 .github/scripts/ci.py root --selection "$SELECTION"
       - name: Remove the container and stale images
         if: always() && needs.lint.outputs.gpu == 'true'
         run: python3 .github/scripts/ci_container.py sweep
@@ -195,6 +209,7 @@ jobs:
           name: ci-x86_64
           path: |
             ci-x86_64.log
+            ci-x86_64-root.log
             build-ci/**/Testing/Temporary/*.log
           if-no-files-found: ignore
           retention-days: 7
