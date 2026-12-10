@@ -175,14 +175,14 @@ jobs:
           cat SHA256SUMS
           url="https://github.com/$GH_REPO/releases/download/$TAG"
           {
-            echo "Debian packages of \`$PACKAGE\` $VERSION for Holoscan SDK 5.0 with CUDA 13, for x86_64 (\`amd64\`) and Jetson Thor and Orin with JetPack 7.2 (\`arm64\`)."
+            echo "Debian packages of \`$PACKAGE\` $VERSION for Holoscan SDK 5.1 with CUDA 13, for x86_64 (\`amd64\`) and Jetson Thor and Orin with JetPack 7.2 (\`arm64\`)."
             echo
             echo '```bash'
             echo "curl -fLO $url/${PACKAGE}_${VERSION}_\$(dpkg --print-architecture).deb"
             echo "sudo apt install ./${PACKAGE}_${VERSION}_\$(dpkg --print-architecture).deb"
             echo '```'
             echo
-            echo "It depends on \`holoscan (>= 5.0.0)\` from NVIDIA's CUDA repository. SHA-256 (also in \`SHA256SUMS\`):"
+            echo "It depends on the packages of Holoscan SDK 5.1, the minor release it was built against, from NVIDIA's CUDA repository. SHA-256 (also in \`SHA256SUMS\`):"
             echo
             echo '```text'
             cat SHA256SUMS

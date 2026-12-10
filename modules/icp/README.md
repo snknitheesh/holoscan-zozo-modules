@@ -261,7 +261,7 @@ holoscan --project-root modules/icp package holoscan-icp --language cpp --pkg-ge
 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture and writes `holoscan-icp_1.0.0_<arch>.deb` to the current
-directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)`, on `holoscan-messages` 1.x
+directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, on `holoscan-messages` 1.x
 and on the CUDA runtime's development files (`libcudart.so.13-dev`: the library links the CUDA
 runtime, and its CMake package finds the toolkit), so install it with holoscan-messages' package,
 `apt install ./holoscan-messages_1.0.0_<arch>.deb ./holoscan-icp_1.0.0_<arch>.deb`, which needs

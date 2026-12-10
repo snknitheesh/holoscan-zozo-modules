@@ -356,7 +356,7 @@ holoscan --project-root modules/denoise package holoscan-denoise --language cpp 
 ```
 
 This builds for every major GPU architecture and writes `holoscan-denoise_1.0.0_<arch>.deb` to the
-current directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)`, and with the vpi
+current directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, and with the vpi
 backend on `libnvvpi4`, so `apt install ./holoscan-denoise_1.0.0_<arch>.deb` needs NVIDIA's CUDA
 repository (and on x86_64 for VPI, NVIDIA's Jetson repository).
 

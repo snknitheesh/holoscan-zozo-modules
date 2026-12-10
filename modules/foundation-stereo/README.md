@@ -323,7 +323,7 @@ holoscan --project-root modules/foundation-stereo package holoscan-foundation-st
   --language cpp --pkg-generator DEB --local
 ```
 
-It installs to `/usr`, depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)`, and
+It installs to `/usr`, depends on `holoscan-core-cuda-13` and `libholoscan-inference-dev-cuda-13` `(>= 5.1.0, << 5.2~)` and `holoscan-messages (>= 1.0.0, << 2)`, and
 holds no model.
 
 ## Security

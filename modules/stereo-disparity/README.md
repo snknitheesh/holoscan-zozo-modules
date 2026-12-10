@@ -333,7 +333,7 @@ holoscan --project-root modules/stereo-disparity package holoscan-stereo-dispari
 ```
 
 It builds for every major GPU architecture, installs to `/usr`, and depends on
-`holoscan (>= 5.0.0)`, `holoscan-messages (>= 1.0.0)` and `libnvvpi4 (>= 4.1)`.
+`holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages (>= 1.0.0, << 2)` and `libnvvpi4 (>= 4.1)`.
 
 ## Licenses
 

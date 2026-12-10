@@ -188,7 +188,7 @@ holoscan --project-root modules/apriltag package holoscan-apriltag --language cp
 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture and writes `holoscan-apriltag_1.0.0_<arch>.deb` to the
-current directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)` and, when built with
+current directory. It installs to `/usr` and depends on `holoscan-core-cuda-13` and, with the overlay, `libholoscan-visualization-dev-cuda-13` `(>= 5.1.0, << 5.2~)` and, when built with
 VPI, `libnvvpi4`, so `apt install ./holoscan-apriltag_1.0.0_<arch>.deb` needs NVIDIA's CUDA
 repository and, for `libnvvpi4`, the Jetson repository that the CI images use.
 

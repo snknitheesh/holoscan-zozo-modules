@@ -28,7 +28,7 @@ template's `holohub_configure_deb()` behind `PKG_holoscan_color_convert`.
 | Public target | `holoscan::color_convert` (`libholoscan_color_convert.so.1`) |
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-color-convert/holoscan-color-convert-config.cmake`, `SameMajorVersion`; finds `holoscan-messages`, and VPI for a static build with the `vic` backend; sets `holoscan-color-convert_WITH_VPI` |
-| Debian package | `holoscan-color-convert`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)`, `holoscan-messages (>= 1.0.0)` and, with VPI, `libnvvpi4 (>= 4.0)` |
+| Debian package | `holoscan-color-convert`, all install rules, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages (>= 1.0.0, << 2)` and, with VPI, `libnvvpi4 (>= 4.0)` |
 | Module dependencies | `messages` (`holoscan::messages`, public: `ResizeOp`'s camera info ports), in `module.dependencies` |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, VPI 4 (optional, on a Jetson) |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |

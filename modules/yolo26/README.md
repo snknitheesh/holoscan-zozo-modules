@@ -406,7 +406,7 @@ holoscan --project-root modules/yolo26 package holoscan-yolo26 --language cpp \
 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture and writes `holoscan-yolo26_1.1.0_<arch>.deb` to the current
-directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)`, so
+directory. It installs to `/usr` and depends on `holoscan-core-cuda-13`, `libholoscan-inference-dev-cuda-13` and, with the overlay, `libholoscan-visualization-dev-cuda-13` `(>= 5.1.0, << 5.2~)`, so
 `apt install ./holoscan-yolo26_1.1.0_<arch>.deb` needs NVIDIA's CUDA repository. It holds no model.
 
 ## Performance

@@ -60,6 +60,8 @@ if(HOLOSCAN_COLOR_CONVERT_BUILD_TESTING)
 endif()
 find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
+# The SDK minor release the installed packages accept: the one found here.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/holoscan_sdk_pin.cmake")
 # The camera info messages: the target of this build when the repository root added
 # holoscan-messages first, else its installed package.
 if(NOT TARGET holoscan::messages)

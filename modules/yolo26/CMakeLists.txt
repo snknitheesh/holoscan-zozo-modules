@@ -66,6 +66,8 @@ if(HOLOSCAN_YOLO26_BUILD_TESTING)
 endif()
 find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
+# The SDK minor release the installed packages accept: the one found here.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/holoscan_sdk_pin.cmake")
 
 # holoscan::yolo26: Yolo26DetectionOp and Yolo26SegmentationOp, their letterbox, decode
 # and mask kernels, and the stub models and synthetic scenes for tests.

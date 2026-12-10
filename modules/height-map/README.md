@@ -335,7 +335,7 @@ holoscan --project-root modules/height-map package holoscan-height-map --languag
 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture and writes `holoscan-height-map_1.0.0_<arch>.deb` to the
-current directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)` and
+current directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` and
 `holoscan-messages` 1.x, so `apt install ./holoscan-height-map_1.0.0_<arch>.deb` needs NVIDIA's
 CUDA repository and the holoscan-messages package.
 

@@ -6,9 +6,11 @@
 # packages everything the module installs.
 include("${PROJECT_SOURCE_DIR}/cmake/holohub_configure_deb.cmake")
 
-# "holoscan" is the Debian package of the SDK 5.0 on its platforms; holoscan-messages this
-# collection's camera info messages.
-set(_depends "holoscan (>= 5.0.0), holoscan-messages (>= 1.0.0)")
+# The SDK's own packages for the components the library links, from the SDK minor release it
+# is built against up to the next one (cmake/holoscan_sdk_pin.cmake).
+# holoscan-messages 1.x is this collection's camera info messages.
+holoscan_sdk_debian_depends(_depends core sensor_io)
+string(APPEND _depends ", holoscan-messages (>= 1.0.0), holoscan-messages (<< 2)")
 if(HOLOSCAN_COLOR_CONVERT_VPI)
   string(APPEND _depends ", libnvvpi4 (>= 4.0)")
 endif()

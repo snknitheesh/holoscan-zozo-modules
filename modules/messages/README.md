@@ -371,7 +371,7 @@ holoscan --project-root modules/messages package holoscan-messages --language cp
 ```
 
 This writes `holoscan-messages_1.0.0_<arch>.deb` to the current directory. It installs to `/usr`
-and depends on `holoscan (>= 5.0.0)` and on the CUDA runtime's development files
+and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` and on the CUDA runtime's development files
 (`libcudart.so.13-dev`), which its CMake package needs, so
 `apt install ./holoscan-messages_1.0.0_<arch>.deb` needs NVIDIA's CUDA repository.
 

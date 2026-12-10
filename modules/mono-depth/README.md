@@ -363,7 +363,7 @@ holoscan --project-root modules/mono-depth package holoscan-mono-depth --languag
 ```
 
 This builds for every major GPU architecture and writes `holoscan-mono-depth_1.0.0_<arch>.deb`. It
-installs to `/usr` and depends on `holoscan (>= 5.0.0)` and `holoscan-messages` 1.x. It holds no
+installs to `/usr` and depends on `holoscan-core-cuda-13` and `libholoscan-inference-dev-cuda-13` `(>= 5.1.0, << 5.2~)` and `holoscan-messages` 1.x. It holds no
 model.
 
 ## Accuracy
