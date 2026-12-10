@@ -323,7 +323,7 @@ and `linux/arm64`:
 
 - `nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04`, pinned by its multi-arch index digest, without
   its CUDA forward-compatibility driver;
-- the Holoscan SDK 5.0.0 packages from NVIDIA's `ubuntu2404` CUDA repository (`x86_64` or
+- the Holoscan SDK 5.1.0 packages from NVIDIA's `ubuntu2404` CUDA repository (`x86_64` or
   `sbsa`): `holoscan-core-cuda-13`, `libholoscan-visualization-cuda-13` and `-dev`, and
   `libholoscan-inference-cuda-13` and `-dev`, each checked against its SHA-256;
 - TensorRT for CUDA 13.2 (libraries, headers and `trtexec`), pinned: 10.16.1 from the CUDA
@@ -332,12 +332,12 @@ and `linux/arm64`:
 - VPI 4.1.4 from NVIDIA's Jetson repository, release `r39.2` (JetPack 7.2): `x86_64/noble` on
   amd64, `common` on arm64, whose PVA backend the `nvidia` runtime connects to the board's PVA;
   the repository key is accepted only with its pinned fingerprint;
-- from PyPI, CMake 4.4.4, `holoscan-cli` 5.0.0 and the SDK's Python bindings
-  (`holoscan-*-cu13` 5.0.0), installed from [`docker/requirements.txt`](docker/requirements.txt),
+- from PyPI, CMake 4.4.4, `holoscan-cli` 5.1.0 and the SDK's Python bindings
+  (`holoscan-*-cu13` 5.1.0), installed from [`docker/requirements.txt`](docker/requirements.txt),
   which pins every package and dependency to the SHA-256 of its files. Regenerate it with the
   command at its top after changing [`docker/requirements.in`](docker/requirements.in).
 
-It is not the official `nvcr.io/nvidia/clara-holoscan/holoscan:v5.0.0-cuda13` image because that
+It is not the official `nvcr.io/nvidia/clara-holoscan/holoscan:v5.1.0-cuda13` image because that
 image's arm64 variant is the discrete-GPU (SBSA) build: CUDA 13.2 user-space libraries with a CUDA
 13.2 data-center forward-compatibility driver in `/usr/local/cuda/compat`, which the image puts
 first on the library path. That driver is not made for Jetson's integrated GPU, whose CUDA 13.2
