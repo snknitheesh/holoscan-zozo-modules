@@ -146,7 +146,8 @@ of the minor release it was built against, such as `holoscan-core-cuda-13 (>= 5.
 because a module's library builds the SDK's inline types into its code and their layout may change
 from one SDK minor release to the next. APT therefore needs NVIDIA's CUDA repository, and what the
 module's README lists (the AprilTag module's VPI backend needs NVIDIA's Jetson repository for
-`libnvvpi4`):
+`libnvvpi4`). A module that depends on another module of this repository needs that module's package
+too, from its own release, in the same `apt install`; the release notes list them all:
 
 ```bash
 release=https://github.com/snknitheesh/holoscan-zozo-modules/releases/download/apriltag-v1.0.0
