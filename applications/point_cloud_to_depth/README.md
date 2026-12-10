@@ -74,7 +74,7 @@ PGM rounds each depth to the nearest millimeter: below 0.5 mm it shows as 0, and
 65535. `--help` lists every option.
 
 A run fails as timed out when no image arrives for `--timeout-seconds` (default 120) plus two source
-periods. Checking an image against the truth takes the host about 12 ms at 1280x720, and seconds at
+periods; the first image gets 10 s more, as starting the session takes seconds on a Jetson. Checking an image against the truth takes the host about 12 ms at 1280x720, and seconds at
 4096x4096 with 5x5 splats; for large images, add `--verify false` or raise `--timeout-seconds`.
 
 ### Your own point clouds
