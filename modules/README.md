@@ -128,10 +128,11 @@ endif()
 option(HOLOSCAN_APRILTAG_BUILD_OVERLAY "Build AprilTagOverlayOp" ${_overlay_default})
 ```
 
-The root adds each module after the modules its `module.dependencies` names, and fails on a cycle
-or a name that is not a module here, as CI does. A module that depends on another module of this
-collection links that module's `holoscan::` targets when they are defined
-(`if(TARGET holoscan::<other>)`), and otherwise finds its installed package.
+The root enables, whole, every module that an enabled module's `module.dependencies` names,
+directly or not, adds each module after the modules it depends on, and fails on a cycle or a name
+that is not a module here, as CI does. A module that depends on another module of this collection
+links that module's `holoscan::` targets when they are defined (`if(TARGET holoscan::<other>)`),
+and otherwise finds its installed package.
 
 ## Releases and `binary_packages`
 
