@@ -334,7 +334,8 @@ add_test(
     $<TARGET_FILE:point_cloud_to_depth> --count 5 --period-ms 5 --image-dir "${_blocked}"
 )
 
-# The timeout is the longest wait for an image, not for the whole run. Here the
+# The timeout is the longest wait for an image (the first gets 10 s more, for
+# starting the session), not for the whole run. Here the
 # source is slow, not the check: it sends an image every 250 ms, and making and
 # checking a 640x480 image takes about 8 ms on an RTX 5090 and 16 ms on a Jetson
 # Orin. So on every platform an image comes about 0.25 s after the last, far
@@ -343,13 +344,14 @@ add_test(
 # to the platform: a 2048x2048 image with 5x5 splats takes 0.8 s on an RTX 5090
 # but 1.4 s and more on a Jetson Orin.
 # A 4096x4096 image with 5x5 splats takes about 2.5 s on an RTX 5090 and 6.4 s
-# on a Jetson Orin, beyond a 1 s timeout: that run is stopped and fails. It holds
-# 1 to 3 GiB of GPU memory, so both runs go alone, which also keeps their timing
-# clear of other tests.
+# on a Jetson Orin, beyond a 1 s timeout: that run is stopped and fails. The
+# image being checked when the stop comes still finishes and is counted, so the
+# report can name both. It holds 1 to 3 GiB of GPU memory, so both runs go
+# alone, which also keeps their timing clear of other tests.
 pcd_app_test(pcd_app_slow_but_progressing 0 "frames=2[34]/24 .*verdict=PASS"
   --count 24 --period-ms 250 --timeout-seconds 2
 )
-pcd_app_test(pcd_app_timed_out 1 "timed out: no image for 1 s.*frames=[01]/2 .*verdict=FAIL"
+pcd_app_test(pcd_app_timed_out 1 "timed out: no image for 1 s.*frames=[0-2]/2 .*verdict=FAIL"
   --width 4096 --height 4096 --point-size 5 --count 2 --period-ms 1 --timeout-seconds 1
 )
 set_tests_properties(pcd_app_slow_but_progressing pcd_app_timed_out PROPERTIES RUN_SERIAL TRUE)

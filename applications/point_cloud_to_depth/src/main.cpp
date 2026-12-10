@@ -249,7 +249,8 @@ void usage(const char* argv0) {
          "                             (default: true)\n"
          "  --compile-only true|false  Build and check the graph without running it\n"
          "  --timeout-seconds N        Fail when no image arrives for N seconds plus two\n"
-         "                             source periods (default: 120)\n";
+         "                             source periods (default: 120); the first image\n"
+         "                             gets 10 s more, for starting the session\n";
 }
 
 bool color_enabled(const Options& opts) { return opts.color.value_or(true); }
@@ -600,16 +601,22 @@ int execute(const Options& opts, SignalDomain& signals) {
   // period is at most 1000 ms (validate()), so the sum cannot overflow.
   const auto patience = std::chrono::steady_clock::duration(
       std::chrono::seconds(opts.timeout_seconds) + std::chrono::milliseconds(2 * opts.period_ms));
+  // Until the first image, the wait also covers starting the session: loading
+  // CUDA and the SDK and building the graph take up to about 3 s on a Jetson
+  // Orin before the source sends anything. That is not a stall, so the first
+  // image gets this much more time; every later one gets only `patience`.
+  constexpr auto kStartupAllowance = std::chrono::seconds(10);
   std::uint32_t seen = 0;
   auto last_progress = std::chrono::steady_clock::now();
   bool timed_out = false;
   while (session.is_running()) {
     std::this_thread::sleep_for(10ms);
     const auto now = std::chrono::steady_clock::now();
+    const auto allowed = seen == 0 ? patience + kStartupAllowance : patience;
     if (const std::uint32_t reported = report->frames.load(); reported != seen) {
       seen = reported;
       last_progress = now;
-    } else if (now - last_progress >= patience) {
+    } else if (now - last_progress >= allowed) {
       timed_out = true;
       break;
     }
