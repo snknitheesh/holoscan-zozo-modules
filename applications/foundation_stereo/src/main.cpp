@@ -664,7 +664,8 @@ int execute(const Options& opts, SignalDomain& signals) {
     }
     auto visualizer = graph.op<viz::HolovizOp>(
         "holoviz", std::move(layers), std::move(sink),
-        viz::FrameTrigger{viz::LayerTrigger{show_left ? 1U : 0U}}, max_input_age);
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{show_left ? 1U : 0U},
+                              .max_input_age = max_input_age});
     if (offscreen) {
       auto checker = graph.op<app::RenderCheckOp>(
           "render_check", app::RenderCheckConfig{.check = render_check,

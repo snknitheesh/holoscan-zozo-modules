@@ -282,9 +282,9 @@ int execute(const Options& opts, SignalDomain& signals) {
     }
     // Draw when the tile overlay arrives, over the newest image, which is its frame's.
     const auto max_input_age = std::max(4 * period, std::chrono::milliseconds{250});
-    auto visualizer =
-        graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                 viz::FrameTrigger{viz::LayerTrigger{1}}, max_input_age);
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{1}, .max_input_age = max_input_age});
     auto text = graph.op<app::QualityTextOp>("text", schedule);
     // Best effort: the display keeps the newest sample and never holds back the checks.
     const holoscan::ConnectionOptions latest{.queue_policy = holoscan::QueuePolicy::kDropOldest,

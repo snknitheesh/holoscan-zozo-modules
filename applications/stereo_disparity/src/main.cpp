@@ -666,7 +666,8 @@ int execute(const Options& opts, SignalDomain& signals) {
                                      std::string(sd::backend_name(opts.backends.front())) + ")",
                             .width = static_cast<std::uint32_t>(columns * w * scale),
                             .height = static_cast<std::uint32_t>(h * scale)},
-        viz::FrameTrigger{viz::LayerTrigger{show_left ? 1U : 0U}}, max_input_age);
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{show_left ? 1U : 0U},
+                              .max_input_age = max_input_age});
     // The color scale: up to the nearest the scene comes, or 0.3 m from a camera.
     const float searched = static_cast<float>(sd::searched_disparity(
         opts.backends.front() == sd::Backend::kAuto ? sd::Backend::kCuda : opts.backends.front(),
