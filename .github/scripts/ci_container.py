@@ -25,6 +25,7 @@ job dies before its own cleanup runs.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shlex
@@ -191,8 +192,16 @@ def run(args: argparse.Namespace) -> int:
         subprocess.run(["docker", "rm", "--force", name], check=False, capture_output=True)
 
     def on_signal(number: int, _frame) -> None:
+        # The handler may run in the middle of a write to sys.stdout, which it must not
+        # use then: Python raises "reentrant call", and the handler would stop there.
+        # It says what it does with one unbuffered write to the stderr descriptor.
+        if not received:
+            what = signal.Signals(number).name
+            message = f"\nci_container.py: {what}, removing container {name}\n"
+            with contextlib.suppress(OSError):
+                os.write(sys.stderr.fileno(), message.encode())
         received.append(number)
-        log(f"\nci_container.py: {signal.Signals(number).name}, removing container {name}")
+        # Now, not only once the main flow ends: it may be stuck writing the output.
         remove()
         for child in children:  # The docker CLI, whose container is gone now.
             child.kill()
@@ -200,16 +209,22 @@ def run(args: argparse.Namespace) -> int:
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, on_signal)
     log(f"+ {shlex.join(command)}")
+    status = 0
     try:
         with open(args.log, "wb") as log_file:
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            children.append(process)
-            assert process.stdout is not None
-            for line in iter(process.stdout.readline, b""):
-                sys.stdout.buffer.write(line)
-                sys.stdout.buffer.flush()
-                log_file.write(line)
-            status = process.wait()
+            if not received:
+                process = subprocess.Popen(
+                    command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+                )
+                children.append(process)
+                if received:  # Signalled before the handler could see the CLI.
+                    process.kill()
+                assert process.stdout is not None
+                for line in iter(process.stdout.readline, b""):
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.buffer.flush()
+                    log_file.write(line)
+                status = process.wait()
     finally:
         remove()
     if received:

@@ -18,11 +18,14 @@ import ci_container
 
 SCRIPT = Path(ci_container.__file__)
 
-# Records each call; `docker run` prints a line and then runs until it is killed,
-# like a test that hangs.
+# Records each call; `docker run` prints a line (with FAKE_DOCKER_FLOOD, first about
+# 2 MB of lines) and then runs until it is killed, like a test that hangs.
 FAKE_DOCKER = """#!/bin/sh
 echo "$*" >> "$FAKE_DOCKER_CALLS"
 if [ "$1" = run ]; then
+  if [ -n "$FAKE_DOCKER_FLOOD" ]; then
+    head -c 2000000 /dev/zero | tr '\\0' x | fold -w 99
+  fi
   echo started
   exec sleep 60
 fi
@@ -115,7 +118,7 @@ class RunTest(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
-    def start(self, *options):
+    def start(self, *options, wait_for_start=True):
         process = subprocess.Popen(
             [
                 sys.executable,
@@ -140,6 +143,8 @@ class RunTest(unittest.TestCase):
         )
         self.addCleanup(process.stdout.close)
         self.addCleanup(process.kill)
+        if not wait_for_start:
+            return process
         self.assertEqual(process.stdout.readline().split()[:3], [b"+", b"docker", b"run"])
         self.assertEqual(process.stdout.readline().strip(), b"started")
         return process
@@ -198,6 +203,32 @@ class RunTest(unittest.TestCase):
                 self.assertEqual(process.wait(timeout=20), 128 + number)
                 self.assertLess(time.monotonic() - started, 15)
                 self.assertIn("rm --force ci-7", self.calls_made())
+
+    def test_signal_while_writing_the_output(self):
+        # Nobody reads the output, so ci_container.py blocks writing it to its full pipe,
+        # where a signal interrupts the write and runs the handler inside it. A handler
+        # that wrote to sys.stdout then failed with "reentrant call" and exit status 1.
+        self.env["FAKE_DOCKER_FLOOD"] = "1"
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=signal.Signals(number).name):
+                self.calls.unlink(missing_ok=True)
+                process = self.start(wait_for_start=False)
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline and self.log_size_changes():
+                    pass
+                process.send_signal(number)
+                output, _ = process.communicate(timeout=30)
+                tail = output[-2000:].decode(errors="replace")  # The flood is not news.
+                self.assertNotIn(b"Traceback", output, tail)
+                self.assertIn(b"removing container ci-7", output, tail)
+                self.assertEqual(process.returncode, 128 + number)
+                self.assertIn("rm --force ci-7", self.calls_made())
+
+    def log_size_changes(self) -> bool:
+        """Whether the log grows within 0.3 s: it stops once the output pipe is full."""
+        before = self.log.stat().st_size if self.log.exists() else -1
+        time.sleep(0.3)
+        return before < 0 or self.log.stat().st_size != before
 
     def test_killed_docker_cli_still_removes_the_container(self):
         process = self.start()
