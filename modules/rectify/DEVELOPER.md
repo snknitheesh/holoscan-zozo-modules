@@ -37,7 +37,7 @@ holoscan-messages (`camera_info.cpp`, `camera_info_yaml.cpp`, `synthetic_calibra
 | Public targets | `holoscan::rectify` (`libholoscan_rectify.so.1`) |
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-rectify/holoscan-rectify-config.cmake`, `SameMajorVersion`; sets `holoscan-rectify_WITH_VPI` |
-| Debian package | `holoscan-rectify`, prefix `/usr`; depends on `holoscan (>= 5.0.0)`, `holoscan-messages (>= 1.0.0)` and, with VPI, `libnvvpi4` |
+| Debian package | `holoscan-rectify`, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages (>= 1.0.0, << 2)` and, with VPI, `libnvvpi4` |
 | Module dependencies | `messages` (`module.dependencies`): `holoscan::messages` from the same build when the repository root added it, else `find_package(holoscan-messages 1.0)`; the package config finds it too |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, optionally VPI 4 |
 | Test labels | `rectify` and `gpu`, or `rectify` and `host` |

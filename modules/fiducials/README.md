@@ -346,7 +346,7 @@ holoscan --project-root modules/fiducials package holoscan-fiducials --language 
 ```
 
 This builds for every major GPU architecture and writes `holoscan-fiducials_1.0.0_<arch>.deb`. It
-installs to `/usr` and depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)`.
+installs to `/usr` and depends on `holoscan-core-cuda-13` and, with the overlay, `libholoscan-visualization-dev-cuda-13` `(>= 5.1.0, << 5.2~)` and `holoscan-messages (>= 1.0.0, << 2)`.
 
 ## Licenses
 

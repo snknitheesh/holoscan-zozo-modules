@@ -45,6 +45,8 @@ if(HOLOSCAN_TSDF_BUILD_TESTING)
 endif()
 find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
+# The SDK minor release the installed packages accept: the one found here.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/holoscan_sdk_pin.cmake")
 # The camera info and point cloud messages: in this build when the repository root added
 # holoscan-messages before this module, else installed.
 if(NOT TARGET holoscan::messages)

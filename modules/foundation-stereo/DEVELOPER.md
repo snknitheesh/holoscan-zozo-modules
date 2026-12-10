@@ -26,7 +26,7 @@ foundation-stereo/
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-foundation-stereo/holoscan-foundation-stereo-config.cmake`, `SameMajorVersion`; sets `holoscan-foundation-stereo_PREPARE_MODEL` |
 | Installed tool | `<prefix>/share/holoscan-foundation-stereo/prepare_model.py`; its README as `share/doc/holoscan-foundation-stereo/prepare_model.md` |
-| Debian package | `holoscan-foundation-stereo`, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)` |
+| Debian package | `holoscan-foundation-stereo`, prefix `/usr`; depends on `holoscan-core-cuda-13` and `libholoscan-inference-dev-cuda-13` `(>= 5.1.0, << 5.2~)` and `holoscan-messages (>= 1.0.0, << 2)` |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`, `inference`; `testing` for the tests), holoscan-messages 1.0 (public: its camera info types are in the operator's ports), the CUDA runtime, TensorRT 10 through HoloInfer (private; the package asks for the SDK's `inference` component only for a static library) |
 | Test labels | `foundation_stereo` on all; `gpu` for the GPU tests; `host` for the SDK-free tests |
 

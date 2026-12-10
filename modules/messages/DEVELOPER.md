@@ -39,7 +39,7 @@ without the SDK or a GPU.
 | Public targets | `holoscan::messages` (`libholoscan_messages.so.1`) |
 | Include root | `include/` and the generated headers, installed to `<prefix>/include`; the schemas to `<prefix>/share/holoscan-messages/schemas` |
 | Package | `<prefix>/lib/cmake/holoscan-messages/holoscan-messages-config.cmake`, `SameMajorVersion` |
-| Debian package | `holoscan-messages`, prefix `/usr`; depends on `holoscan (>= 5.0.0)` |
+| Debian package | `holoscan-messages`, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` |
 | External dependencies | Holoscan SDK 5.1 (`core`), the CUDA runtime |
 | Test labels | `messages` and `gpu`, or `messages` and `host` |
 

@@ -31,7 +31,7 @@ hold a hyphen, so the headers, namespace and target say `point_cloud`.
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-point-cloud/holoscan-point-cloud-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-point-cloud)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
-| Debian package | `holoscan-point-cloud`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)` |
+| Debian package | `holoscan-point-cloud`, all install rules, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` and `holoscan-messages (>= 1.0.0, << 2)` |
 | Module dependencies | `holoscan-messages` 1.0 (`module.dependencies`): `holoscan::messages` when the root build defined it, else `find_package(holoscan-messages)`; the package config finds it too |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime |
 | Platforms | x86_64; aarch64 (Jetson Thor with JetPack 7, Jetson Orin with JetPack 7.2) |

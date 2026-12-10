@@ -391,7 +391,7 @@ holoscan --project-root modules/color-convert package holoscan-color-convert --l
 
 This builds for every major GPU architecture and writes
 `holoscan-color-convert_1.0.0_<arch>.deb` to the current directory. It installs to `/usr` and
-depends on `holoscan (>= 5.0.0)`, `holoscan-messages (>= 1.0.0)` and, when built with VPI (on
+depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages (>= 1.0.0, << 2)` and, when built with VPI (on
 aarch64), `libnvvpi4`.
 
 ## Licenses

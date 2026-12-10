@@ -39,7 +39,7 @@ plain `cmake --install` produces a usable package. The Debian packaging keeps th
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-icp/holoscan-icp-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-icp)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
-| Debian package | `holoscan-icp`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)`, `holoscan-messages` 1.x and `libcudart.so.13-dev` |
+| Debian package | `holoscan-icp`, all install rules, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages` 1.x and `libcudart.so.13-dev` |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime and the toolkit's CUB and NVTX |
 | Module dependencies | holoscan-messages 1.x (`PointCloud`, `CameraInfo`), found with `find_package` unless the including build has `holoscan::messages` |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |

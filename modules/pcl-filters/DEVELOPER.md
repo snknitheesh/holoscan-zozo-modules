@@ -31,7 +31,7 @@ hold a hyphen, so the headers, namespace and target say `pcl_filters`.
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-pcl-filters/holoscan-pcl-filters-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-pcl-filters)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
-| Debian package | `holoscan-pcl-filters`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)` |
+| Debian package | `holoscan-pcl-filters`, all install rules, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` and `holoscan-messages (>= 1.0.0, << 2)` |
 | Module dependencies | holoscan-messages (`module.dependencies`): `holoscan::messages` from the same build when the repository root added it, otherwise its installed package; the package config finds it for consumers |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, CUB (header-only, BSD-3-Clause) from the CCCL found first on the include path: the SDK's, then the CUDA Toolkit's |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, with JetPack 7.2) |
