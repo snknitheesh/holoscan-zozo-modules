@@ -11,6 +11,7 @@
 
 #include <cuda_runtime_api.h>
 
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -37,6 +38,23 @@
 
 namespace holoscan::stitching {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace schema = holoscan::schema;
 namespace hm = holoscan::messages;
@@ -229,7 +247,7 @@ Run run_op(const StitchConfig& config, const CameraRig& rig,
   Run run;
   run.ok = result.ok();
   if (!run.ok) {
-    run.failure = result.describe_failure();
+    run.failure = one_line(result.describe_failure());
     return run;
   }
   for (const ImageSnapshot& snapshot : result.snapshots<schema::ImageT>("stitched")) {

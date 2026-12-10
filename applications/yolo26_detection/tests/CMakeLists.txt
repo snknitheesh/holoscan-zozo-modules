@@ -203,8 +203,9 @@ add_test(
     "exec \"$1\" --model \"$(ls yolo26_stub_640.*.engine.fp32 | head -n 1)\" --num-classes 2 --source files --images \"$2\" --expect \"$2/expected.csv\" --period-ms 5"
     sh $<TARGET_FILE:yolo26_detection> "${_files}"
 )
+# The SDK wraps the cause it prints, so any space in it may be a line break.
 yolo26_app_test(yolo26_app_rejects_other_input_size 1
-  "export it for this input size.*verdict=FAIL" --model "${_stub_onnx}" --input-size 320
+  "export[ \n]+it[ \n]+for[ \n]+this[ \n]+input[ \n]+size.*verdict=FAIL" --model "${_stub_onnx}" --input-size 320
   --num-classes 2 --count 1
 )
 set_tests_properties(

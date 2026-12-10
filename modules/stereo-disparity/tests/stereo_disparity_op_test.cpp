@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -53,6 +54,23 @@
 
 namespace holoscan::stereo_disparity {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace ht = holoscan::testing;
 namespace hm = holoscan::messages;
@@ -513,7 +531,7 @@ std::optional<std::size_t> run_frames(const StereoDisparityConfig& config, bool 
   h.capture_snapshot<holoscan::schema::ImageT>("disparity", kCaptures);
   const auto result = h.run();
   if (!result.ok()) {
-    if (failure != nullptr) *failure = result.describe_failure();
+    if (failure != nullptr) *failure = one_line(result.describe_failure());
     return std::nullopt;
   }
   return result.snapshots<holoscan::schema::ImageT>("disparity").size();
@@ -716,7 +734,7 @@ void check_rejected_frame(const std::string& expected,
   h.capture_snapshot<holoscan::schema::ImageT>("disparity", kCaptures);
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "rejected: " + expected);
-  VERIFY_MSG(result.describe_failure().find(expected) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(expected) != std::string::npos,
              "the failure says '" + expected + "':\n" + result.describe_failure());
 }
 
@@ -916,9 +934,9 @@ void check_platform_limits() {
     }
     const auto result = h.run();
     if (width == 848) {
-      VERIFY_MSG(!result.ok() &&
-                     result.describe_failure().find("remainder modulo 256 is 0 or at least 128") !=
-                         std::string::npos,
+      VERIFY_MSG(!result.ok() && one_line(result.describe_failure())
+                                         .find("remainder modulo 256 is 0 or at least 128") !=
+                                     std::string::npos,
                  "848 px refused on pva:\n" + result.describe_failure());
     } else {
       VERIFY_MSG(result.ok(), "896 px runs on pva: " + result.describe_failure());

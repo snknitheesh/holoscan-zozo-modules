@@ -16,6 +16,7 @@
 #include <cuda_runtime_api.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -45,6 +46,23 @@
 
 namespace holoscan::height_map {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 using std::chrono_literals::operator""ms;
 namespace ht = holoscan::testing;
@@ -479,7 +497,7 @@ void check_rejects(const Config& config, const std::vector<std::string>& inputs,
   }
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + " is rejected");
-  VERIFY_MSG(result.describe_failure().find(what) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(what) != std::string::npos,
              "failure names '" + what + "': " + result.describe_failure());
 }
 
@@ -519,7 +537,7 @@ void check_map_rejects(const HeightMapConfig& config, msg::schema::PointCloudT c
   }
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + " is rejected");
-  VERIFY_MSG(result.describe_failure().find(what) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(what) != std::string::npos,
              "failure names '" + what + "': " + result.describe_failure());
 }
 

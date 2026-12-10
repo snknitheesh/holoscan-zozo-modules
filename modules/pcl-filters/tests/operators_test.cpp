@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -60,6 +61,23 @@
 
 namespace holoscan::pcl_filters {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 using CloudMessage = hm::schema::PointCloudT;
@@ -303,7 +321,7 @@ Outputs run_op(const Config& config, const std::vector<TestCloud>& clouds, Memor
   Outputs outputs;
   outputs.ok = result.ok();
   if (!outputs.ok) {
-    outputs.failure = result.describe_failure();
+    outputs.failure = one_line(result.describe_failure());
     return outputs;
   }
   outputs.clouds = result.template snapshots<CloudMessage>("filtered_point_cloud");
@@ -624,7 +642,7 @@ void check_rejects(const CropBoxConfig& config, const CloudMessage& cloud,
   h.output_device("filtered_point_cloud", holoscan::DeviceId{0});
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + " is rejected");
-  VERIFY_MSG(result.describe_failure().find(what) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(what) != std::string::npos,
              "failure names '" + what + "': " + result.describe_failure());
 }
 

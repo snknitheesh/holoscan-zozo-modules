@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -50,6 +51,23 @@
 
 namespace holoscan::mono_depth {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 namespace ht = holoscan::testing;
@@ -444,7 +462,7 @@ void check_run_fails(MonoDepthConfig config, holoscan::schema::ImageT image,
   declare_outputs(h, config);
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "expected a failure: " + message);
-  VERIFY_MSG(result.describe_failure().find(message) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(message) != std::string::npos,
              "expected '" + message + "' in: " + result.describe_failure());
 }
 

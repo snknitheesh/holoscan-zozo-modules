@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -62,6 +63,23 @@
 
 namespace holoscan::yolo26 {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 using holoscan::testing::TensorSnapshot;
 using test::capture_time;
@@ -356,7 +374,7 @@ void check_run_fails(Config config, holoscan::schema::ImageT image, const std::s
   }
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "expected a failure: " + message);
-  VERIFY_MSG(result.describe_failure().find(message) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(message) != std::string::npos,
              "expected '" + message + "' in: " + result.describe_failure());
 }
 
@@ -555,8 +573,9 @@ std::optional<OverlayLayers> run_overlay(std::int32_t n,
   h.capture_snapshot<holoscan::Tensor>("labels");
   const auto result = h.run();
   if (!failure.empty()) {
-    VERIFY_MSG(!result.ok() && result.describe_failure().find(failure) != std::string::npos,
-               "expected '" + failure + "' in: " + result.describe_failure());
+    VERIFY_MSG(
+        !result.ok() && one_line(result.describe_failure()).find(failure) != std::string::npos,
+        "expected '" + failure + "' in: " + result.describe_failure());
     return std::nullopt;
   }
   VERIFY_MSG(result.ok(), result.describe_failure());

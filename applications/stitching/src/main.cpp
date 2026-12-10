@@ -484,9 +484,10 @@ int execute(const Options& opts, SignalDomain& signals) {
                                .format = viz::ImageFormat::kR8G8B8A8Unorm};
     }
     // Each bird's-eye view draws a render, over the newest of the others.
-    auto visualizer = graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                               viz::FrameTrigger{viz::LayerTrigger{0}},
-                                               std::chrono::milliseconds(1000));
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{0},
+                              .max_input_age = std::chrono::milliseconds(1000)});
     graph.add_flow(stitch_birds_eye->stitched, visualizer->image_layer_input(0), newest);
     graph.add_flow(stitch_panorama->stitched, visualizer->image_layer_input(1), newest);
     for (std::size_t c = 0; c < rig.cameras.size(); ++c) {

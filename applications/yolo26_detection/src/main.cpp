@@ -671,9 +671,9 @@ int execute(const Options& opts, SignalDomain& signals) {
     // keeps a fast source's layers from vanishing on one slow frame.
     const auto max_input_age =
         std::max(4 * std::chrono::milliseconds(opts.period_ms), std::chrono::milliseconds{250});
-    auto visualizer =
-        graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                 viz::FrameTrigger{viz::LayerTrigger{1}}, max_input_age);
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{1}, .max_input_age = max_input_age});
     // Real time in either mode: the display keeps the newest sample and never
     // holds back the detector. Its video is a layer that does not trigger a
     // frame, which HoloViz pairs with the boxes by taking the newest image no

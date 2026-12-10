@@ -144,6 +144,8 @@ void declare_layers(holoscan::OperatorSpec& spec, holoscan::Output<holoscan::Ten
   spec.output(overlay, "overlay")
       .produces_tensor(host_bytes(
           3U, static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4U))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {holoscan::schema::ImageEncoding_RGBA8})
       .payload_options(holoscan::PayloadOptions{
           .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
       });

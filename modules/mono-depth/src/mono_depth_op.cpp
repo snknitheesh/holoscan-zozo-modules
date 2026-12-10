@@ -266,6 +266,8 @@ void MonoDepthOp::setup(holoscan::OperatorSpec& spec) {
   if (config_.colorize) {
     spec.output(colorized, "colorized")
         .produces_tensor(device_image(kUInt8, 3U, pixels * 4U))
+        .produces_field(holoscan::schema::ImageFields::encoding,
+                        {holoscan::schema::ImageEncoding_RGBA8})
         .payload_options(image_payload());
   }
 }

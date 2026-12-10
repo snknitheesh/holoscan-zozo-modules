@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The CI and development image for every lane: x86_64 with a discrete GPU, and
-# Jetson Thor and Orin (JetPack 7.2, aarch64). One Dockerfile for linux/amd64 and
-# linux/arm64: NVIDIA's CUDA 13.2 image, plus the Holoscan SDK 5.0.0 Debian
+# Jetson Thor and Jetson Orin (JetPack 7.2, aarch64). One Dockerfile for linux/amd64 and
+# linux/arm64: NVIDIA's CUDA 13.2 image, plus the Holoscan SDK 5.1.0 Debian
 # packages and Python bindings, TensorRT for CUDA 13.2, VPI 4, CMake 4 and the
 # Holoscan CLI. A CUDA 13.2 user space needs a driver for CUDA 13.2: R595 or newer
 # with a discrete GPU, and JetPack 7.2 (L4T R39.2) on Jetson. See .github/RUNNERS.md
@@ -21,7 +21,7 @@ ARG BASE_IMAGE=nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04@sha256:44a9504c6dfb5
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.source="https://github.com/snknitheesh/holoscan-zozo-modules" \
-      org.opencontainers.image.description="Build and test environment for Holoscan SDK 5.0 Modules: CUDA 13.2, Holoscan SDK 5.0.0, TensorRT, VPI 4 and CMake 4, for x86_64 and Jetson Thor and Orin with JetPack 7.2." \
+      org.opencontainers.image.description="Build and test environment for Holoscan SDK 5.1 Modules: CUDA 13.2, Holoscan SDK 5.1.0, TensorRT, VPI 4 and CMake 4, for x86_64 and Jetson Thor and Jetson Orin with JetPack 7.2." \
       org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-NVIDIA-Proprietary"
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -80,7 +80,7 @@ RUN set -eux; \
       > /etc/apt/sources.list.d/nvidia-jetson.list; \
     rm -rf /var/lib/apt/lists/*
 
-# Holoscan SDK 5.0.0 from NVIDIA's ubuntu2404 CUDA repository (x86_64 or sbsa), each
+# Holoscan SDK 5.1.0 from NVIDIA's ubuntu2404 CUDA repository (x86_64 or sbsa), each
 # package checked against its SHA-256 from that repository's index. The packages
 # depend on CUDA 13, not on one minor release, and run on the CUDA 13.2 user space.
 # TensorRT (for the inference component, with its headers and trtexec) is pinned per
@@ -94,7 +94,9 @@ RUN set -eux; \
 # offscreen; without them Vulkan finds no driver. apt verifies every package against
 # the key of its repository.
 ARG HOLOSCAN_REPOSITORY=https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404
-ARG HOLOSCAN_DEB_VERSION=5.0.0.8.0-1
+# The core package is at revision -2 of 5.1.0.1.0, the others at -1.
+ARG HOLOSCAN_CORE_DEB_VERSION=5.1.0.1.0-2
+ARG HOLOSCAN_DEB_VERSION=5.1.0.1.0-1
 ARG TENSORRT_VERSION_AMD64=10.16.1.11-1+cuda13.2
 ARG TENSORRT_VERSION_ARM64=10.16.2.10-1+cuda13.2
 ARG VPI_VERSION=4.1.4
@@ -107,21 +109,21 @@ RUN set -eux; \
         repository="${HOLOSCAN_REPOSITORY}/x86_64"; \
         tensorrt="${TENSORRT_VERSION_AMD64}"; \
         printf '%s  %s\n' \
-          f5185060d6ccc917c97eebea9875735c0916a6839f79c3387187308372dcfadb "holoscan-core-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
-          bbbadbc434c53169fbd938b553122d086378a6da8d3ec550ec1dc85b3152774a "libholoscan-visualization-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
-          b3177d8019bdecf58a645c91e33268484c6510bce94ee11919bce2e3d01ad8b0 "libholoscan-visualization-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
-          7f71878159e31fedacb13f52f571eb6250e95ea8781931c8716d100e95ac1e26 "libholoscan-inference-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
-          3de9704835f32a9f963c76b8e49100c6b0088be3a71b0ec5a66ed3c019cbc476 "libholoscan-inference-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
+          4cdc86c01d2643cd4ec7a230baba5e1e90e8be8a506816117297e292932640d6 "holoscan-core-cuda-13_${HOLOSCAN_CORE_DEB_VERSION}_amd64.deb" \
+          010a682d0f6b46ce91e348c0912c40f662ca2d6ecf315757e85a0fe1da7cedc9 "libholoscan-visualization-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
+          952b116a280b6162dc0e06498536174c0cb85f722eeed69417a44e3effc559be "libholoscan-visualization-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
+          f85a95b9b15ea260c7afcaddd15a28de65e134b4a6105a184bf86aebc8084201 "libholoscan-inference-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
+          89dcfc2b2eda180e7e752066d1ca727ae36176c7f322bca4c206196e33023c9c "libholoscan-inference-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_amd64.deb" \
           > SHA256SUMS ;; \
       arm64) \
         repository="${HOLOSCAN_REPOSITORY}/sbsa"; \
         tensorrt="${TENSORRT_VERSION_ARM64}"; \
         printf '%s  %s\n' \
-          b176cd45911294a40963f38ec7016e760fcc1956d44b4c30c276a4cf96e4c160 "holoscan-core-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
-          077eb3bea8727203f622c570b0146d3c262fcd2df180e1d7ef0cf62044bd126c "libholoscan-visualization-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
-          814ae0e51f1f4b8d9d78a6c58436cb0e0f0789b010c8d09e5e91f91931bf1783 "libholoscan-visualization-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
-          77c076cf0e2672a6fec75b8652dd9fc25d0ffe1eda2e08bb1ea7f0870ce95a7c "libholoscan-inference-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
-          821ab9939bc7ff0c9cc8e798b6b9d08f27e4240ff2ffc94bd1c0ae5469d8f2cb "libholoscan-inference-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
+          071ed7f9572adb696375809ef80e4f2086b82c017126c153a8d0c59bcc01d05c "holoscan-core-cuda-13_${HOLOSCAN_CORE_DEB_VERSION}_arm64.deb" \
+          eda632fa3395bceef04d7e9559d5b6497d0dacc958cbaa2f690393ea5298f627 "libholoscan-visualization-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
+          13f4a6a01f3d981e5b49bc931eadb38c419917f3d5ecf3fecedd01d989f6c01c "libholoscan-visualization-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
+          b24fedb142d4d843d4cb63558725dc43a10432c2307cc440dd0607c9ff6fc384 "libholoscan-inference-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
+          91450da50dc44edb1f6aa37e00929f053194498ecfd5d784810b3ce8967706c1 "libholoscan-inference-dev-cuda-13_${HOLOSCAN_DEB_VERSION}_arm64.deb" \
           > SHA256SUMS ;; \
       *) echo "unsupported architecture ${arch}" >&2; exit 1 ;; \
     esac; \
@@ -150,7 +152,7 @@ RUN set -eux; \
     rm -rf /tmp/holoscan-debs /var/lib/apt/lists/*
 WORKDIR /
 
-# From PyPI: CMake 4, the Holoscan CLI, and the SDK's Python bindings, which SDK 5.0
+# From PyPI: CMake 4, the Holoscan CLI, and the SDK's Python bindings, which SDK 5.1
 # ships only as wheels (holoscan-*-cu13). requirements.txt pins every package and
 # its dependencies to a version and to the SHA-256 of each of its files, and pip
 # refuses anything else; it is generated from requirements.in. `import holoscan`

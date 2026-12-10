@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -47,6 +48,23 @@
 
 namespace holoscan::fiducials {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 constexpr int kWidth = 800;
 constexpr int kHeight = 600;
@@ -275,7 +293,7 @@ void check_camera_size_refused(bool board) {
     h.capture<schema::FiducialDetectionsT>("detections");
     const auto result = h.run();
     VERIFY(!result.ok());
-    failure = result.describe_failure();
+    failure = one_line(result.describe_failure());
   } else {
     auto h = holoscan::testing::create_operator_test<ArucoDetectorOp>(
         aruco_config(Backend::kCpu, scene));
@@ -283,7 +301,7 @@ void check_camera_size_refused(bool board) {
     h.capture<schema::FiducialDetectionsT>("detections");
     const auto result = h.run();
     VERIFY(!result.ok());
-    failure = result.describe_failure();
+    failure = one_line(result.describe_failure());
   }
   VERIFY_MSG(
       failure.find("640x480") != std::string::npos &&
@@ -597,7 +615,8 @@ void check_rejects_unsupported_encoding() {
   h.capture<schema::FiducialDetectionsT>("detections");
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "a YUYV image is rejected");
-  VERIFY(result.describe_failure().find("unsupported image encoding") != std::string::npos);
+  VERIFY(one_line(result.describe_failure()).find("unsupported image encoding") !=
+         std::string::npos);
 }
 
 void check_rejects_bad_config() {

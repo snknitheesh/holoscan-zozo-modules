@@ -9,6 +9,7 @@
 // to the outputs; auto's choice; and the files, configurations and images the
 // operators refuse.
 
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +35,23 @@
 
 namespace holoscan::rectify {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 using std::chrono_literals::operator""ms;
 using holoscan::schema::ImageEncoding_MONO16;
@@ -253,7 +271,7 @@ void check_refused(holoscan::schema::ImageT image, const std::string& what,
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + ": accepted");
   if (!result.ok()) {
-    VERIFY_MSG(result.describe_failure().find(expected) != std::string::npos,
+    VERIFY_MSG(one_line(result.describe_failure()).find(expected) != std::string::npos,
                what + ": " + result.describe_failure());
   }
 }

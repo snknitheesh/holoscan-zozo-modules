@@ -14,6 +14,7 @@
 #include <cuda_runtime_api.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -47,6 +48,23 @@
 
 namespace holoscan::clustering {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 
@@ -271,7 +289,7 @@ Outputs run_op(const EuclideanClusterConfig& config, const std::vector<TestCloud
   Outputs out;
   out.ok = result.ok();
   if (!out.ok) {
-    out.failure = result.describe_failure();
+    out.failure = one_line(result.describe_failure());
     return out;
   }
   out.labels = result.template snapshots<holoscan::Tensor>("labels");
@@ -488,9 +506,9 @@ void check_malformed() {
     h.capture_snapshot<holoscan::Tensor>(port, kCaptures);
   }
   const auto result = h.run();
-  VERIFY_MSG(
-      !result.ok() && result.describe_failure().find("EuclideanClusterOp") != std::string::npos,
-      "a cloud with colors of another shape is refused: " + result.describe_failure());
+  VERIFY_MSG(!result.ok() && one_line(result.describe_failure()).find("EuclideanClusterOp") !=
+                                 std::string::npos,
+             "a cloud with colors of another shape is refused: " + result.describe_failure());
 }
 
 // ---- Through a graph: clouds from a producer's pools ----------------------------------------
