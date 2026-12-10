@@ -46,6 +46,30 @@ class StaleTargetsTest(unittest.TestCase):
             self.assertEqual(ci_container.stale_targets(tags, "sha256:1"), [])
 
 
+class RemoveContainersTest(unittest.TestCase):
+    """Only containers with the CI label are removed, never a developer's."""
+
+    def calls(self, listed: str) -> list:
+        calls = []
+
+        def fake_docker(*args, check=False):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, listed if args[0] == "ps" else "", "")
+
+        with mock.patch.object(ci_container, "docker", fake_docker):
+            ci_container.remove_containers()
+        return calls
+
+    def test_lists_by_the_ci_label_alone(self):
+        calls = self.calls("")
+        self.assertEqual(
+            calls, [("ps", "--all", "--quiet", "--filter", f"label={ci_container.LABEL}")]
+        )
+
+    def test_removes_what_it_listed(self):
+        self.assertEqual(self.calls("a1\nb2\n")[-1], ("rm", "--force", "a1", "b2"))
+
+
 class BuildCacheTest(unittest.TestCase):
     """The shared BuildKit cache is pruned only when the disk is low."""
 
