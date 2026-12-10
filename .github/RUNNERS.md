@@ -14,7 +14,10 @@ requires (see [Repository settings](#repository-settings)):
 `ci.py sdk` builds each selected module, in dependency order, runs its full test suite, installs
 it, and builds and runs a consumer project against the installed package; then it builds each
 selected demo against the installed modules, runs its tests and runs its finite `ci` mode, which is
-stopped after `modes.ci.run.timeout` seconds (default 900). Any failure fails the job.
+stopped after `modes.ci.run.timeout` seconds (default 900). Any failure fails the job. A pull
+request's run stops at the first failure; the nightly run (and `ci.py sdk --keep-going`) goes on
+with every module and demo that does not depend on what failed, and ends with a table of what
+passed, failed and was skipped.
 
 ## What a run tests
 

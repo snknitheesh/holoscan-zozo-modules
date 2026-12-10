@@ -20,7 +20,10 @@
 # folders tests everything. When it selects nothing to build, such as documentation
 # only, the GPU jobs still report, from a GitHub-hosted runner, without touching a
 # GPU. A push to main, a manual run and the nightly run test everything; the nightly
-# run also sets HOLOSCAN_CI_NIGHTLY=1 for tests that need long runs or real models.
+# run also sets HOLOSCAN_CI_NIGHTLY=1 for tests that need long runs or real models,
+# and goes on after a failure with whatever does not depend on it, so that one failure
+# does not hide the rest of the night's results (`ci.py sdk` reads this from the
+# selection, and ends with a table of every module and demo).
 
 name: CI
 

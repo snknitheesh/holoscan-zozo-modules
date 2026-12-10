@@ -4,6 +4,7 @@
 collections. No SDK needed."""
 
 import contextlib
+import io
 import json
 import os
 import shutil
@@ -772,6 +773,94 @@ class SdkTest(unittest.TestCase):
         selection = '{"everything": true, "nightly": true, "modules": [], "applications": []}'
         ci.sdk(self.root, self.root / "build", "x86_64", selection)
         self.assertEqual(os.environ["HOLOSCAN_CI_NIGHTLY"], "1")
+
+    def failing_build(self, *failing):
+        """Make the faked build of these sources fail."""
+
+        def build(source, build, options, no_tests):
+            self._build(source, build, options, no_tests)
+            if Path(source).name in failing:
+                raise ci.CiError(f"{Path(source).name} failed")
+
+        return mock.patch.object(ci, "cmake_build_and_test", build)
+
+    def keep_going_tree(self):
+        module(self.root, "base")
+        module(self.root, "top", ("base",))
+        module(self.root, "other")
+        for name in ("base", "top", "other"):
+            write(self.root / "modules" / name / "tests" / "installed_consumer" / "CMakeLists.txt")
+        application(self.root, "top_demo", CI_MODE, ("top",))
+        application(self.root, "other_demo", CI_MODE, ("other",))
+
+    def test_first_failure_ends_the_run_by_default(self):
+        self.keep_going_tree()
+        with self.failing_build("base"), self.assertRaisesRegex(ci.CiError, "base failed"):
+            ci.sdk(self.root, self.root / "build", "x86_64")
+        self.assertEqual([name for name, _ in self.builds], ["base"])
+
+    def test_keep_going_skips_only_what_depends_on_the_failure(self):
+        self.keep_going_tree()
+        output = io.StringIO()
+        with (
+            self.failing_build("base"),
+            contextlib.redirect_stdout(output),
+            self.assertRaisesRegex(ci.CiError, r"1 of 5 failed, 2 skipped for them: module base"),
+        ):
+            ci.sdk(self.root, self.root / "build", "x86_64", keep_going=True)
+        # other, its consumer and its demo still ran; top and top_demo did not.
+        self.assertEqual(
+            [name for name, _ in self.builds],
+            ["base", "other", "installed_consumer", "other_demo"],
+        )
+        summary = output.getvalue().split("=== Summary", 1)[1]
+        for label, outcome in (
+            ("module base", "FAILED"),
+            ("module other", "passed"),
+            ("module top", "skipped"),
+            ("application other_demo", "passed"),
+            ("application top_demo", "skipped"),
+        ):
+            self.assertRegex(summary, rf"{label} +{outcome}")
+
+    def test_keep_going_records_a_failed_demo_and_goes_on(self):
+        self.keep_going_tree()
+        with (
+            self.failing_build("other_demo"),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(ci.CiError, r"1 of 5 failed: application other_demo$"),
+        ):
+            ci.sdk(self.root, self.root / "build", "x86_64", keep_going=True)
+        self.assertIn("top_demo", [name for name, _ in self.builds])
+
+    def test_nightly_keeps_going(self):
+        self.keep_going_tree()
+        selection = '{"everything": true, "nightly": true, "modules": [], "applications": []}'
+        with (
+            self.failing_build("base"),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(ci.CiError, "1 of 5 failed"),
+        ):
+            ci.sdk(self.root, self.root / "build", "x86_64", selection)
+        self.assertIn("other_demo", [name for name, _ in self.builds])
+
+    def test_host_keeps_going(self):
+        for name in ("alpha", "beta"):
+            module(self.root, name)
+            write(self.root / "modules" / name / "tests" / "host" / "CMakeLists.txt")
+
+        def build(source, build, options, no_tests):
+            self.builds.append(Path(build).name)
+            if Path(build).name == "alpha":
+                raise ci.CiError("alpha failed")
+
+        with (
+            mock.patch.object(ci, "cmake_build_and_test", build),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(ci.CiError, "1 of 2 failed: module alpha"),
+        ):
+            ci.host(self.root, self.root / "build", keep_going=True)
+        self.assertEqual(self.builds, ["alpha", "beta"])
 
     def test_host_runs_only_the_selected_suites(self):
         for name in ("alpha", "beta"):
