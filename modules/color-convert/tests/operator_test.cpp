@@ -10,6 +10,7 @@
 
 #include <cuda_runtime_api.h>
 
+#include <cctype>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -38,6 +39,23 @@
 
 namespace holoscan::color_convert {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace schema = holoscan::schema;
 using std::chrono_literals::operator""ms;
@@ -401,7 +419,8 @@ void check_resize_camera_info_size() {
   h.output_device("resized", holoscan::DeviceId{0});
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "a camera info of another size is refused");
-  VERIFY_MSG(result.describe_failure().find("the camera info is for 320x240") != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find("the camera info is for 320x240") !=
+                 std::string::npos,
              result.describe_failure());
 }
 
@@ -414,7 +433,7 @@ void check_rejects(const Config& config, schema::ImageT image, const char* outpu
   h.output_device(output, holoscan::DeviceId{0});
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + " is rejected");
-  VERIFY_MSG(result.describe_failure().find(what) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(what) != std::string::npos,
              "failure names '" + what + "': " + result.describe_failure());
 }
 

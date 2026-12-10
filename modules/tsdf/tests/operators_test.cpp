@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -44,6 +45,23 @@
 
 namespace holoscan::tsdf {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 using detail::kFloat32;
@@ -585,7 +603,7 @@ void expect_integrate_failure(
   h.capture_snapshot<holoscan::Tensor>("integrated_pose");
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + " is rejected");
-  VERIFY_MSG(result.describe_failure().find(what) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(what) != std::string::npos,
              "failure names '" + what + "': " + result.describe_failure());
 }
 
@@ -645,7 +663,8 @@ void check_rejections() {
     const auto result = h.run();
     VERIFY_MSG(
         !result.ok() &&
-            result.describe_failure().find("larger than the configured 64x48") != std::string::npos,
+            one_line(result.describe_failure()).find("larger than the configured 64x48") !=
+                std::string::npos,
         "a camera larger than the ray cast's outputs is refused: " + result.describe_failure());
   }
 
