@@ -620,7 +620,7 @@ int execute(const Options& opts, SignalDomain& signals) {
                                      std::string(fd::backend_name(runs.front().requested)) + ")",
                             .width = static_cast<std::uint32_t>(opts.width),
                             .height = static_cast<std::uint32_t>(opts.height)},
-        viz::FrameTrigger{viz::LayerTrigger{1}}, max_input_age);
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{1}, .max_input_age = max_input_age});
     auto overlay = graph.op<fd::FiducialOverlayOp>(
         "overlay", fd::FiducialOverlayConfig{.width = opts.width,
                                              .height = opts.height,

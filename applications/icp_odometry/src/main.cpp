@@ -372,8 +372,10 @@ int execute(const Options& opts, SignalDomain& signals) {
         "holoviz", std::move(layers),
         viz::WindowSinkDesc{
             .title = "ICP Odometry", .width = width * zoom, .height = height * zoom},
-        viz::FrameTrigger{viz::LayerTrigger{0}},
-        std::max(4 * std::chrono::milliseconds(opts.period_ms), std::chrono::milliseconds{250}));
+        viz::HolovizOpOptions{
+            .trigger = viz::LayerTrigger{0},
+            .max_input_age = std::max(4 * std::chrono::milliseconds(opts.period_ms),
+                                      std::chrono::milliseconds{250})});
     // The display keeps the newest frame and never holds back the odometry.
     // On one worker the view runs after each frame's last input, so the four
     // inputs of one frame meet in one slot each.

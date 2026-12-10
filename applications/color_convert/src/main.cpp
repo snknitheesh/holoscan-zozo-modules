@@ -446,9 +446,10 @@ int execute(const Options& opts, SignalDomain& signals) {
     // Each full frame draws a render, over the newest inset. HoloViz takes the
     // newest of each, so it never holds back the conversions; the render check
     // finds which frame a render shows from the frame itself.
-    auto visualizer = graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                               viz::FrameTrigger{viz::LayerTrigger{0}},
-                                               std::chrono::milliseconds(1000));
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{0},
+                              .max_input_age = std::chrono::milliseconds(1000)});
     graph.add_flow(convert->converted, visualizer->image_layer_input(0), newest);
     graph.add_flow(resize->resized, visualizer->image_layer_input(1), newest);
     if (offscreen) {

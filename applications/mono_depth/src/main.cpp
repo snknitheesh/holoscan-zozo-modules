@@ -828,9 +828,9 @@ int execute(const Options& opts, SignalDomain& signals) {
           .width = 2 * width, .height = height, .format = viz::ImageFormat::kR8G8B8A8Unorm};
     }
     // Draw when the depth arrives, over the newest image, which is its own.
-    auto visualizer =
-        graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                 viz::FrameTrigger{viz::LayerTrigger{1}}, max_input_age);
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{1}, .max_input_age = max_input_age});
     if (display_partition) display_partition->add(visualizer);
     // Drop-oldest in either mode: the display never holds back the estimator.
     // HoloViz pairs the depth with the newest image no newer than it, which

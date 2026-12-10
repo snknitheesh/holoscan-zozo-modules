@@ -348,7 +348,7 @@ int execute(const Options& opts, SignalDomain& signals) {
                                      std::string(at::backend_name(opts.backends.front())) + ")",
                             .width = static_cast<std::uint32_t>(opts.width),
                             .height = static_cast<std::uint32_t>(opts.height)},
-        viz::FrameTrigger{viz::LayerTrigger{1}}, max_input_age);
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{1}, .max_input_age = max_input_age});
     // Best effort: the display keeps the newest sample and never holds back the detectors.
     const holoscan::ConnectionOptions latest{.queue_policy = holoscan::QueuePolicy::kDropOldest,
                                              .queue_depth = 1U};
