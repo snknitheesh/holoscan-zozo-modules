@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The CI and development image for every lane: x86_64 with a discrete GPU, and
-# Jetson Thor and Orin (JetPack 7.2, aarch64). One Dockerfile for linux/amd64 and
+# Jetson Thor and Jetson Orin (JetPack 7.2, aarch64). One Dockerfile for linux/amd64 and
 # linux/arm64: NVIDIA's CUDA 13.2 image, plus the Holoscan SDK 5.1.0 Debian
 # packages and Python bindings, TensorRT for CUDA 13.2, VPI 4, CMake 4 and the
 # Holoscan CLI. A CUDA 13.2 user space needs a driver for CUDA 13.2: R595 or newer
@@ -21,7 +21,7 @@ ARG BASE_IMAGE=nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04@sha256:44a9504c6dfb5
 FROM ${BASE_IMAGE}
 
 LABEL org.opencontainers.image.source="https://github.com/snknitheesh/holoscan-zozo-modules" \
-      org.opencontainers.image.description="Build and test environment for Holoscan SDK 5.1 Modules: CUDA 13.2, Holoscan SDK 5.1.0, TensorRT, VPI 4 and CMake 4, for x86_64 and Jetson Thor and Orin with JetPack 7.2." \
+      org.opencontainers.image.description="Build and test environment for Holoscan SDK 5.1 Modules: CUDA 13.2, Holoscan SDK 5.1.0, TensorRT, VPI 4 and CMake 4, for x86_64 and Jetson Thor and Jetson Orin with JetPack 7.2." \
       org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-NVIDIA-Proprietary"
 
 ARG DEBIAN_FRONTEND=noninteractive

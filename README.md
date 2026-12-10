@@ -141,7 +141,7 @@ operators and targets.
 
 Each released version of a module is a [GitHub Release](https://github.com/snknitheesh/holoscan-zozo-modules/releases)
 tagged `<name>-v<version>`, with a package for `amd64` (x86_64) and one for `arm64` (Jetson Thor
-and Orin with JetPack 7.2), and their SHA-256 sums. The package depends on the SDK's packages
+and Jetson Orin with JetPack 7.2), and their SHA-256 sums. The package depends on the SDK's packages
 of the minor release it was built against, such as `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`,
 because a module's library builds the SDK's inline types into its code and their layout may change
 from one SDK minor release to the next. APT therefore needs NVIDIA's CUDA repository, and what the

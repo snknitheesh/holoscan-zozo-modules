@@ -41,7 +41,7 @@ does not use its `confidence` output or a downscale. The
 | C++ namespace | `holoscan::foundation_stereo` |
 | Debian package | `holoscan-foundation-stereo` |
 | Model tool | `tools/prepare_model.py`, installed as `share/holoscan-foundation-stereo/prepare_model.py` |
-| Platforms | x86_64; aarch64 (Jetson Thor and Orin, JetPack 7.2) |
+| Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 
 ## `FoundationStereoOp`
 

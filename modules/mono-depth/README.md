@@ -32,7 +32,7 @@ It is made for [Depth Anything V2](https://github.com/DepthAnything/Depth-Anythi
 | Debian package | `holoscan-mono-depth` |
 | Model tool | `tools/prepare_model.py`, installed as `share/holoscan-mono-depth/prepare_model.py` |
 | Depends on | [holoscan-messages](../messages/) 1.x (`CameraInfo`) |
-| Platforms | x86_64; aarch64 (Jetson Thor and Orin, JetPack 7.2) |
+| Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 
 ## Operator
 
