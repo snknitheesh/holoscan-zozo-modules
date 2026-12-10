@@ -16,6 +16,7 @@
 #include <cuda_runtime_api.h>
 
 #include <array>
+#include <cctype>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -54,6 +55,23 @@
 
 namespace holoscan::point_cloud {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 using test::make;
@@ -369,9 +387,9 @@ void check_camera_change_to_unusable() {
   h.capture_snapshot<hm::schema::PointCloudT>("point_cloud", kCaptures);
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "the frame after the skewed camera info fails");
-  VERIFY_MSG(
-      result.describe_failure().find("camera info 'depth_optical' has a skew") != std::string::npos,
-      result.describe_failure());
+  VERIFY_MSG(one_line(result.describe_failure()).find("camera info 'depth_optical' has a skew") !=
+                 std::string::npos,
+             result.describe_failure());
 }
 
 // Camera info sent with every frame pairs with it by exact capture time: a
@@ -783,7 +801,7 @@ void check_rejects(const DepthToPointCloudConfig& config, holoscan::schema::Imag
   h.output_device("point_cloud", holoscan::DeviceId{0});
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), what + " is rejected");
-  VERIFY_MSG(result.describe_failure().find(what) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(what) != std::string::npos,
              "failure names '" + what + "': " + result.describe_failure());
 }
 

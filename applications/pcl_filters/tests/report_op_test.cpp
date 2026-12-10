@@ -6,6 +6,7 @@
 
 #include <unistd.h>
 
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -35,6 +36,23 @@
 
 namespace pcl_filters_app {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 namespace pf = holoscan::pcl_filters;
@@ -180,7 +198,7 @@ void check_view_failure_logged_once() {
   const std::string output = capture_output([&] {
     const auto result = h.run();
     ok = result.ok();
-    failure = ok ? "" : result.describe_failure();
+    failure = ok ? "" : one_line(result.describe_failure());
   });
   verify(ok, failure);
   verify(report->frames == kFrames, std::to_string(report->frames) + " frames reported");

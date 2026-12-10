@@ -9,6 +9,7 @@
 
 #include <cuda_runtime_api.h>
 
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +35,23 @@
 
 namespace holoscan::image_quality {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 using std::chrono_literals::operator""ms;
 
@@ -291,7 +309,7 @@ void check_rejects_bad_images() {
     const auto result = h.run();
     VERIFY_MSG(!result.ok(), std::string(c.what) + " is rejected");
     if (c.reason != nullptr) {
-      VERIFY_MSG(result.describe_failure().find(c.reason) != std::string::npos,
+      VERIFY_MSG(one_line(result.describe_failure()).find(c.reason) != std::string::npos,
                  std::string(c.what) + ": " + result.describe_failure());
     }
   }
@@ -306,7 +324,8 @@ void check_rejects_unsupported_encoding() {
   h.capture_snapshot<holoscan::Tensor>("flags");
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "a YUYV image is rejected");
-  VERIFY(result.describe_failure().find("unsupported image encoding") != std::string::npos);
+  VERIFY(one_line(result.describe_failure()).find("unsupported image encoding") !=
+         std::string::npos);
 }
 
 void check_rejects_config() {

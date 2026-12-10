@@ -11,6 +11,7 @@
 // Usage: depth_report_op_test DIR (a scratch folder for the files)
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -33,6 +34,23 @@
 
 namespace depth_to_point_cloud_app {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 namespace hm = holoscan::messages;
 
@@ -156,7 +174,8 @@ void check_report_rejects_unorganized_cloud() {
   h.push("point_cloud", cloud(false));
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "an unorganized cloud fails the run");
-  VERIFY(result.describe_failure().find("not the operator's organized cloud") != std::string::npos);
+  VERIFY(one_line(result.describe_failure()).find("not the operator's organized cloud") !=
+         std::string::npos);
 }
 
 }  // namespace
