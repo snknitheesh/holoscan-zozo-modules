@@ -60,7 +60,7 @@ if(HOLOSCAN_APRILTAG_BUILD_TESTING)
   # The operator tests use the SDK's operator test harness.
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
 
 # AprilTag 3 (BSD-2-Clause): an installed copy if there is one, otherwise the pinned

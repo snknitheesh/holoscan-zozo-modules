@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-rectify demo, with a synthetic distorted pair checked against its geometry, a recording mode and a HoloViz view with epipolar lines."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

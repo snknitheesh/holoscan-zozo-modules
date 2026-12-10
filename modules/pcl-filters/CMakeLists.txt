@@ -44,7 +44,7 @@ if(HOLOSCAN_PCL_FILTERS_BUILD_TESTING)
   # The operator tests use the SDK's operator test harness.
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
 # The PointCloud message: from this build when the repository root added holoscan-messages,
 # otherwise its installed package.

@@ -19,7 +19,7 @@ the tiles under the haze have been low-texture for the whole window and are flag
 ## Requirements
 
 - holoscan-image-quality, installed (see [its README](../../modules/image-quality/README.md)), and
-  what it needs: Holoscan SDK 5.0 with Core, Sensor I/O and Visualization (Testing for the tests),
+  what it needs: Holoscan SDK 5.1 with Core, Sensor I/O and Visualization (Testing for the tests),
   CUDA 13, CMake 4.0 or later and a C++20 compiler.
 - For the window, a display; without one, run with `--display false` or `--display offscreen`.
 

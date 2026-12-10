@@ -25,7 +25,7 @@ operators then run one at a time.
 ## Requirements
 
 - holoscan-messages 1.x, installed (see [its README](../../modules/messages/README.md)),
-  and what it needs: Holoscan SDK 5.0 (Core), CUDA 13, CMake 4.0 or later and a C++20 compiler.
+  and what it needs: Holoscan SDK 5.1 (Core), CUDA 13, CMake 4.0 or later and a C++20 compiler.
 
 The demo downloads nothing and needs no models or data: it writes its calibration files to a
 temporary folder and removes them when it ends.

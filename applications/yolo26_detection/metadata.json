@@ -18,9 +18,9 @@
       "1.1.0": "Segmentation: --task segment runs Yolo26SegmentationOp, with the module's stub segmentation model or YOLO26n-seg; masks checked against synthetic truth, printed and drawn into written images; Yolo26SegmentationOverlayOp in the display; an offscreen HoloViz render whose every frame is checked; the ci mode segments."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

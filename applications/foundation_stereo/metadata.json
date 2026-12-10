@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-foundation-stereo demo, with calibration from ROS camera_info files, a synthetic source checked against ground truth, a recording player checked against the camera's depth and the depth's camera info, a stub-model ci mode, and a HoloViz display, on screen or offscreen."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

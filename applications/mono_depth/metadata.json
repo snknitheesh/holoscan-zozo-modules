@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-mono-depth demo, with synthetic, JPEG/PPM and V4L2 webcam sources; a HoloViz display of the image beside its colorized depth, in a window or offscreen; checks against the host reference with the module's stub model, and against the synthetic scene's true depth with the real model; latency and GPU memory."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

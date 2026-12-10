@@ -29,7 +29,7 @@ endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core)
 find_package(CUDAToolkit REQUIRED)
 
 # The three messages, generated from their FlatBuffers schemas into the public include

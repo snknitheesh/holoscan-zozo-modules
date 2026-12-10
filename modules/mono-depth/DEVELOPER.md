@@ -4,7 +4,7 @@
 
 ```text
 mono-depth/
-├── CMakeLists.txt                Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt                Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                 Module metadata (urn:holoscan:module:v2)
 ├── cmake/                        Package config template; the CLI template's Debian helper
 ├── include/holoscan/mono_depth/  Installed public API
@@ -35,7 +35,7 @@ unchanged.
 | Consumer form | `find_package(holoscan-mono-depth)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Installed tool | `<prefix>/share/holoscan-mono-depth/prepare_model.py` |
 | Debian package | `holoscan-mono-depth`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages` 1.x |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`, `inference`; `testing` for the tests), the CUDA runtime, TensorRT 10 through HoloInfer, holoscan-messages 1.x (in this build when the repository root added it first, else installed; `find_dependency()` in the package config) |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`, `inference`; `testing` for the tests), the CUDA runtime, TensorRT 10 through HoloInfer, holoscan-messages 1.x (in this build when the repository root added it first, else installed; `find_dependency()` in the package config) |
 | Run path | The installed library's is `$ORIGIN`, so that it finds holoscan-messages' library beside it in a prefix other than `/usr`, also for a program that does not use holoscan-messages itself |
 | Platforms | x86_64; aarch64 (Jetson Thor and Orin, JetPack 7.2) |
 | Test labels | `mono_depth` on all; `gpu` for the GPU tests; `host` for the SDK-free tests; `real_model` for the tests that need the exported model |

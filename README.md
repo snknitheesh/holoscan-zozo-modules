@@ -1,6 +1,6 @@
 # Holoscan zozo Modules
 
-A collection of [Holoscan SDK](https://github.com/nvidia-holoscan/holoscan-sdk) 5.0 Modules:
+A collection of [Holoscan SDK](https://github.com/nvidia-holoscan/holoscan-sdk) 5.1 Modules:
 reusable C++ operators that another Holoscan project installs and finds with `find_package`, the
 way it uses the SDK's own modules. Each module also comes with a demo application that runs it
 end to end.
@@ -59,7 +59,7 @@ the rules a module or a demo follows so that CI picks it up without changes.
 
 - Linux on x86_64 with an NVIDIA GPU and a driver for CUDA 13.2 (R595 or newer), or on aarch64:
   Jetson Thor or Jetson Orin with JetPack 7.2.
-- Holoscan SDK 5.0 with CUDA 13, CMake 4.0 or later and a C++20 compiler.
+- Holoscan SDK 5.1 with CUDA 13, CMake 4.0 or later and a C++20 compiler.
 - Module-specific dependencies, listed in each module's README.
 
 The CI container has all of these, for both architectures; see
@@ -69,7 +69,7 @@ The CI container has all of these, for both architectures; see
 
 Every CI job runs in one image, built from
 [`.github/docker/Dockerfile`](.github/docker/Dockerfile) for `linux/amd64` and `linux/arm64`
-and published to the GitHub Container Registry. It has CUDA 13.2, the Holoscan SDK 5.0.0,
+and published to the GitHub Container Registry. It has CUDA 13.2, the Holoscan SDK 5.1.0,
 TensorRT, VPI 4, CMake 4 and the Holoscan CLI, and makes a good development container:
 
 ```bash
@@ -156,7 +156,7 @@ sudo apt install "./$deb"
 It installs to `/usr`, where CMake finds it. Find the package and link its targets:
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core)
 find_package(holoscan-apriltag 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::apriltag)
 ```
@@ -175,7 +175,7 @@ Fetch the repository at a pinned commit, and enable what you use before making i
 module (`-` in the name becomes `_`). Nothing else is built:
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core)
 
 set(OP_AprilTagDetectorOp ON)
 include(FetchContent)

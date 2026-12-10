@@ -19,7 +19,7 @@ An offscreen render (shown at half size): the converted 1920x1080 frame, and in 
 ## Requirements
 
 - holoscan-color-convert and holoscan-messages, installed (see
-  [its README](../../modules/color-convert/README.md)), and what they need: Holoscan SDK 5.0 with Core, Sensor I/O and Visualization, CUDA 13, CMake 4.0 or
+  [its README](../../modules/color-convert/README.md)), and what they need: Holoscan SDK 5.1 with Core, Sensor I/O and Visualization, CUDA 13, CMake 4.0 or
   later and a C++20 compiler.
 - A display for the window; the offscreen and headless modes need none.
 

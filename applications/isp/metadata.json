@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-isp demo, with a synthetic raw source checked against ground truth, a raw and processed HoloViz view, and an offscreen render check."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

@@ -4,7 +4,7 @@
 
 ```text
 point-cloud/
-├── CMakeLists.txt                 Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt                 Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                  Module metadata (urn:holoscan:module:v2)
 ├── cmake/                         Package config template; the CLI template's Debian helper
 ├── include/holoscan/point_cloud/  Installed public API
@@ -33,7 +33,7 @@ hold a hyphen, so the headers, namespace and target say `point_cloud`.
 | Consumer form | `find_package(holoscan-point-cloud)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-point-cloud`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0)` |
 | Module dependencies | `holoscan-messages` 1.0 (`module.dependencies`): `holoscan::messages` when the root build defined it, else `find_package(holoscan-messages)`; the package config finds it too |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime |
 | Platforms | x86_64; aarch64 (Jetson Thor with JetPack 7, Jetson Orin with JetPack 7.2) |
 | Test labels | `point_cloud` and `gpu` on all |
 

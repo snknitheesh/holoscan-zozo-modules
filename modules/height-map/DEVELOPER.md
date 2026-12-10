@@ -4,7 +4,7 @@
 
 ```text
 height-map/
-├── CMakeLists.txt                  Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt                  Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                   Module metadata (urn:holoscan:module:v2)
 ├── cmake/                          Package config template; the CLI template's Debian helper
 ├── include/holoscan/height_map/    Installed public API
@@ -33,7 +33,7 @@ hold a hyphen, so the headers, namespace and target say `height_map`.
 | Consumer form | `find_package(holoscan-height-map)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-height-map`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` and `holoscan-messages (>= 1.0.0, << 2)` |
 | Module dependencies | holoscan-messages 1.x (`module.dependencies`), whose `PointCloud` `HeightMapOp` takes; in the same build when the repository root adds it first, else installed |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, CUB from the CUDA Toolkit (header-only) |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime, CUB from the CUDA Toolkit (header-only) |
 | Platforms | x86_64; aarch64 (Jetson Thor with JetPack 7.2, Jetson Orin with JetPack 7.2) |
 | Test labels | `height_map` on all; `gpu` on the suite's, `host` on the SDK-free ones, `benchmark` on the benchmark |
 

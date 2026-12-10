@@ -276,7 +276,7 @@ governor, which left it at 282 MHz of 730 MHz between runs; a VIC clock locked h
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-color-convert 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::color_convert)
 ```
@@ -329,7 +329,7 @@ installed module has the `vic` backend. Without a graph, `holoscan::color_conver
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 - [holoscan-messages](../messages/), for the camera info, installed or in the same build.
 - Optional, on a Jetson: NVIDIA VPI 4 (`vpi4-dev`) for the `vic` backend. The repository's CI

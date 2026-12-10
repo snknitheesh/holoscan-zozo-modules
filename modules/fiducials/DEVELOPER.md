@@ -4,7 +4,7 @@
 
 ```text
 fiducials/
-├── CMakeLists.txt                Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt                Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                 Module metadata (urn:holoscan:module:v2)
 ├── cmake/                        Package config template; the CLI template's Debian helper
 ├── include/holoscan/fiducials/   Installed public API
@@ -30,7 +30,7 @@ template's `holohub_configure_deb()` behind `PKG_holoscan_fiducials`.
 | Public targets | `holoscan::fiducials` (`libholoscan_fiducials.so.1`), `holoscan::fiducials_overlay` (`libholoscan_fiducials_overlay.so.1`) |
 | Include root | `include/`, installed to `<prefix>/include`; the generated `fiducial_detections_*` headers install beside the others in `holoscan/fiducials/` |
 | Package | `<prefix>/lib/cmake/holoscan-fiducials/holoscan-fiducials-config.cmake`, `SameMajorVersion` |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `visualization` for the overlay; `testing` for the tests) and the CUDA runtime |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `visualization` for the overlay; `testing` for the tests) and the CUDA runtime |
 | Test labels | `fiducials` on all; `gpu` for the GPU tests; `host` for the SDK-free ones |
 
 ## How detection is shared

@@ -18,7 +18,7 @@ set(_holoscan_components core sensor_io)
 if(DENOISE_DEMO_ENABLE_VISUALIZATION)
   list(APPEND _holoscan_components visualization)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(holoscan-denoise 1.0 REQUIRED CONFIG)
 find_package(CUDAToolkit REQUIRED)
 

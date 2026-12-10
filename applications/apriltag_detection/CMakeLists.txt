@@ -19,7 +19,7 @@ endif()
 if(BUILD_TESTING)
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(holoscan-apriltag 1.0 REQUIRED CONFIG COMPONENTS ${_apriltag_components})
 find_package(CUDAToolkit REQUIRED)
 

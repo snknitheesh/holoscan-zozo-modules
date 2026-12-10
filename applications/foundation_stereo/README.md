@@ -31,7 +31,7 @@ any other project would: `find_package(holoscan-foundation-stereo)`.
 ## Requirements
 
 - holoscan-foundation-stereo, installed (see [its README](../../modules/foundation-stereo/README.md)),
-  and what it needs: Holoscan SDK 5.0 with Core, Sensor I/O, Inference and Visualization (Testing
+  and what it needs: Holoscan SDK 5.1 with Core, Sensor I/O, Inference and Visualization (Testing
   for the tests), CUDA 13 with TensorRT 10, CMake 4.0 or later and a C++20 compiler.
 - A display for the HoloViz window; without one, run with `--display false` or `--display offscreen`.
 - For every mode but `ci`, the model; for the recording mode, a recording (below).
