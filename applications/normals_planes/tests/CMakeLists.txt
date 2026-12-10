@@ -49,8 +49,10 @@ normals_app_test(normals_app_offscreen_graph 0 "^normals_planes: plan=OK workers
 )
 
 # A failed run reports its cause and exits 1: operators sized for fewer points than the
-# image has refuse every cloud.
-normals_app_test(normals_app_failed_run 1 "exceed the configured maximum of 1000.*verdict=FAIL"
+# image has refuse every cloud. The SDK wraps the cause it prints, so any space in it may be
+# a line break.
+normals_app_test(normals_app_failed_run 1
+  "exceed[ \n]+the[ \n]+configured[ \n]+maximum[ \n]+of[ \n]+1000.*verdict=FAIL"
   --count 5 --period-ms 10 --display false --max-points 1000
 )
 
