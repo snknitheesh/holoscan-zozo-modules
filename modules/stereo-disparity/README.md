@@ -18,7 +18,7 @@ so that a point cloud can take it as it comes. The
 | C++ namespace | `holoscan::stereo_disparity` |
 | Debian package | `holoscan-stereo-disparity` |
 | Depends on | [holoscan-messages](../messages/) |
-| Platforms | x86_64; aarch64 (Jetson Thor and Orin, JetPack 7.2) |
+| Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 
 ## The input must be rectified
 
