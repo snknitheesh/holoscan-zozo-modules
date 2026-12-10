@@ -130,6 +130,7 @@ void SyntheticImageSourceOp::setup(holoscan::OperatorSpec& spec) {
       .produces_tensor(image_spec(
           config_.device_output ? holoscan::MemoryKind::kCudaDevice : holoscan::MemoryKind::kHost,
           bytes))
+      .produces_field(holoscan::schema::ImageFields::encoding, {encoding_of(config_.format)})
       .payload_options(image_payload());
 }
 
@@ -259,6 +260,8 @@ ImageFileSourceOp::~ImageFileSourceOp() { stop(); }
 void ImageFileSourceOp::setup(holoscan::OperatorSpec& spec) {
   spec.output(image, "image")
       .produces_tensor(image_spec(holoscan::MemoryKind::kCudaDevice, max_bytes_))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {encoding_of(config_.bgr ? PixelFormat::kBgr8 : PixelFormat::kRgb8)})
       .payload_options(image_payload());
 }
 
@@ -504,6 +507,8 @@ void CameraSourceOp::setup(holoscan::OperatorSpec& spec) {
   const std::uint64_t bytes = static_cast<std::uint64_t>(config_.width) * config_.height * 3U;
   spec.output(image, "image")
       .produces_tensor(image_spec(holoscan::MemoryKind::kHost, bytes))
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {holoscan::schema::ImageEncoding_RGB8})
       .payload_options(image_payload());
 }
 
