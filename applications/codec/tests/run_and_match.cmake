@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 zozo
 # SPDX-License-Identifier: Apache-2.0
 
-# Runs a command and passes only if it exits with EXPECT_EXIT (default 0) and
-# its combined output matches EXPECT_OUTPUT. CTest's own PASS_REGULAR_EXPRESSION
-# would ignore the exit status. A command that exits with status 77 is skipped.
+# Runs a command and passes only if it exits with EXPECT_EXIT (default 0), its
+# combined output matches EXPECT_OUTPUT, and, when FAIL_OUTPUT is set, does not
+# match FAIL_OUTPUT. CTest's own PASS_REGULAR_EXPRESSION would ignore the exit
+# status. A command that exits with status 77 is skipped.
 #
-#   cmake -DEXPECT_EXIT=2 -DEXPECT_OUTPUT=regex [-DMAKE_DIRECTORY=dir]
+#   cmake -DEXPECT_EXIT=2 -DEXPECT_OUTPUT=regex [-DFAIL_OUTPUT=regex] [-DMAKE_DIRECTORY=dir]
 #         [-DSKIP_UNLESS_EXISTS=path1|path2] -P run_and_match.cmake -- command [args...]
 #
 # MAKE_DIRECTORY is created first, for a test that needs one in its way. When a
@@ -62,4 +63,7 @@ if(NOT _status STREQUAL "${EXPECT_EXIT}")
 endif()
 if(NOT _output MATCHES "${EXPECT_OUTPUT}")
   message(FATAL_ERROR "output does not match: ${EXPECT_OUTPUT}")
+endif()
+if(DEFINED FAIL_OUTPUT AND _output MATCHES "${FAIL_OUTPUT}")
+  message(FATAL_ERROR "output matches: ${FAIL_OUTPUT}")
 endif()

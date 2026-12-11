@@ -5,13 +5,16 @@
 # codec_app_test(<name> <exit status> <output regex> <arguments>...). Each needs a GPU with a
 # hardware encoder and decoder; without one the demo exits 77 and the test is skipped, except in
 # CI (HOLOSCAN_CI_PLATFORM set), where that fails. The module's own suite covers the operators.
+# Every test also fails on a connection whose contract the SDK could not prove: SDK 5.3 rejects
+# such a graph.
 set(_run_and_match "${CMAKE_CURRENT_SOURCE_DIR}/run_and_match.cmake")
 function(codec_app_test name status output)
   add_test(
     NAME ${name}
     COMMAND
-      ${CMAKE_COMMAND} -DEXPECT_EXIT=${status} "-DEXPECT_OUTPUT=${output}" -P "${_run_and_match}" --
-      $<TARGET_FILE:codec_demo> ${ARGN}
+      ${CMAKE_COMMAND} -DEXPECT_EXIT=${status} "-DEXPECT_OUTPUT=${output}"
+      -DFAIL_OUTPUT=PORT_CONTRACT_RELAXED -P "${_run_and_match}" -- $<TARGET_FILE:codec_demo>
+      ${ARGN}
   )
   set_tests_properties(
     ${name}
@@ -48,13 +51,13 @@ codec_app_test(codec_app_live_edges 0 "frames=120/120 .*verdict=PASS"
 )
 # The lossless graphs run their frames on one worker, and HoloViz with its check on a second; the
 # live window graph compiles with the automatic partitioning, with or without a display to run it.
-codec_app_test(codec_app_one_worker 0 "^codec_demo: plan=OK workers=1\n*$"
+codec_app_test(codec_app_one_worker 0 "(^|\n)codec_demo: plan=OK workers=1(\n|$)"
   --display none --compile-only true
 )
-codec_app_test(codec_app_offscreen_frames_one_worker 0 "^codec_demo: plan=OK workers=2\n*$"
+codec_app_test(codec_app_offscreen_frames_one_worker 0 "(^|\n)codec_demo: plan=OK workers=2(\n|$)"
   --display offscreen --compile-only true
 )
-codec_app_test(codec_app_window_plan 0 "^codec_demo: plan=OK workers=[1-9][0-9]*\n*$"
+codec_app_test(codec_app_window_plan 0 "(^|\n)codec_demo: plan=OK workers=[1-9][0-9]*(\n|$)"
   --display window --compile-only true
 )
 # Unusable options are refused before anything runs.

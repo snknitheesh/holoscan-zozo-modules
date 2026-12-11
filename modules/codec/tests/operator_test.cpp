@@ -14,6 +14,7 @@
 #include <cuda_runtime_api.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -33,6 +34,7 @@
 #include <holoscan/codec/video_decoder_op.hpp>
 #include <holoscan/codec/video_encoder_op.hpp>
 #include <holoscan/core/domain/tensor.hpp>
+#include <holoscan/testing/compile_options.hpp>
 #include <holoscan/testing/operator_test_harness.hpp>
 
 #include "ci_backend.hpp"
@@ -48,6 +50,32 @@ using FrameSnapshot = holoscan::testing::Snapshot<schema::EncodedVideoFrameT>;
 
 constexpr std::int64_t kFirstCapture = 1'000'000'000;
 constexpr std::int64_t kFramePeriod = 33'333'333;
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
+
+// A harness for `config` that compiles its graph strictly: a connection whose Tensor or schema
+// field the SDK cannot prove fails, as SDK 5.3 makes the default.
+template <typename Op, typename Config>
+auto strict_test(const Config& config) {
+  auto harness = holoscan::testing::create_operator_test<Op>(config);
+  harness.set_compile_options(holoscan::testing::strict_compile_options());
+  return harness;
+}
 
 // A host tensor owning `bytes`, with `shape` (packed).
 std::shared_ptr<holoscan::Tensor> host_tensor(Bytes bytes, std::vector<std::int64_t> shape) {
@@ -175,7 +203,7 @@ Bytes bytes_of(const holoscan::testing::TensorSnapshot& tensor) {
 std::vector<FrameSnapshot> run_encoder(const VideoEncoderConfig& config,
                                        const std::vector<holoscan::schema::ImageT>& images,
                                        bool device_input = false, bool expect_failure = false) {
-  auto h = holoscan::testing::create_operator_test<VideoEncoderOp>(config);
+  auto h = strict_test<VideoEncoderOp>(config);
   for (const auto& image : images) {
     if (!device_input) {
       h.push("image", image);
@@ -217,7 +245,7 @@ std::vector<schema::EncodedVideoFrameT> as_input(const std::vector<FrameSnapshot
 
 std::vector<ImageSnapshot> run_decoder(const VideoDecoderConfig& config,
                                        const std::vector<schema::EncodedVideoFrameT>& frames) {
-  auto h = holoscan::testing::create_operator_test<VideoDecoderOp>(config);
+  auto h = strict_test<VideoDecoderOp>(config);
   for (const auto& frame : frames) h.push("bitstream", frame);
   h.output_device("image", holoscan::DeviceId{0});
   h.capture_snapshot<holoscan::schema::ImageT>("image");
@@ -530,13 +558,13 @@ void check_startup_failure() {
   if (!missing) return;  // Every backend works here.
   // Fails in start(), before the frame is computed.
   const auto fails_at_start = [](const auto& result) {
-    const std::string failure = result.ok() ? "" : result.describe_failure();
+    const std::string failure = result.ok() ? "" : one_line(result.describe_failure());
     VERIFY_MSG(failure.find("stage=kStart") != std::string::npos,
                "expected a failure at startup, got: " + failure);
   };
   VideoEncoderConfig encoder = encoder_config(Codec::kH264);
   encoder.settings.backend = *missing;
-  auto encoding = holoscan::testing::create_operator_test<VideoEncoderOp>(encoder);
+  auto encoding = strict_test<VideoEncoderOp>(encoder);
   encoding.push("image", test_image(640, 480, 0));
   encoding.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
   fails_at_start(encoding.run());
@@ -546,7 +574,7 @@ void check_startup_failure() {
   const auto inputs = as_input(run_encoder(encoder_config(Codec::kH264), images));
   VERIFY(inputs.size() == 1);
   if (inputs.empty()) return;
-  auto decoding = holoscan::testing::create_operator_test<VideoDecoderOp>(decoder);
+  auto decoding = strict_test<VideoDecoderOp>(decoder);
   decoding.push("bitstream", inputs.front());
   decoding.output_device("image", holoscan::DeviceId{0});
   decoding.capture_snapshot<holoscan::schema::ImageT>("image");

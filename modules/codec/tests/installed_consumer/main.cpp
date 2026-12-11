@@ -36,6 +36,7 @@
 #include <holoscan/core/run_session.hpp>
 #include <holoscan/core/tensor_contract.hpp>
 #include <holoscan/core/tensor_output_loan.hpp>
+#include <holoscan/testing/compile_options.hpp>
 #include <holoscan/time/realtime_clock.hpp>
 
 namespace {
@@ -187,7 +188,9 @@ int main() try {
   // One worker for the whole lossless graph.
   graph.partition("codec_consumer").include_all();
   graph.set_default_clock(graph.add_clock<holoscan::RealtimeClock>("clock"));
-  holoscan::CompileOptions options;
+  // Strict: a connection whose Tensor or schema field the SDK cannot prove fails, as SDK 5.3 makes
+  // the default.
+  holoscan::CompileOptions options = holoscan::testing::strict_compile_options();
   options.deployment.bind_tensor_output_device(holoscan::TensorOutputDevicePlacement{
       .operator_path = "decoder", .output_port = "image", .device = holoscan::DeviceId{0}});
   const auto plan = holoscan::compile(graph, std::move(options));
