@@ -540,7 +540,12 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
                        : detail::create_v4l2_decoder(impl.codec, impl.low_latency);
   }
   const std::uint64_t id = impl.next_id++;
-  impl.pts_of.emplace(id, pts);
+  // An access unit without a slice (parameter sets alone) gives no frame: a waiting pts for it
+  // would be taken by the next frame where the decoder does not say which access unit a frame
+  // came from, shifting every later frame's pts by one.
+  if (analyze_access_unit(impl.codec, access_unit).slices != 0) {
+    impl.pts_of.emplace(id, pts);
+  }
   while (impl.pts_of.size() > kMaxPendingIds) {
     impl.pts_of.erase(impl.pts_of.begin());
   }

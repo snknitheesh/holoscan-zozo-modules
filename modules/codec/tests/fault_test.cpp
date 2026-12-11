@@ -14,6 +14,7 @@
 
 #include <cuda_runtime_api.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -63,6 +64,9 @@ struct Fakes {
   std::atomic<bool> v4l2{false};
   // Each access unit the fake decoder decodes counts as damaged, and as late.
   std::atomic<bool> damage{false};
+  // The fake decoder does not say which access unit a frame came from (as v4l2 without low
+  // latency), and gives no frame for an access unit without a slice.
+  std::atomic<bool> inexact{false};
 };
 Fakes& fakes() {
   static Fakes instance;
@@ -72,6 +76,8 @@ Fakes& fakes() {
 // An H.264 access unit that reads as a keyframe (SPS, PPS, IDR slice), and one that does not.
 const Bytes kKeyframe{0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x68, 0xce, 0, 0, 0, 1, 0x65, 0x88};
 const Bytes kInterframe{0, 0, 0, 1, 0x41, 0x9a};
+// Parameter sets alone (SPS, PPS): no slice, so no frame.
+const Bytes kParameterSets{0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x68, 0xce};
 
 void behave(Behavior behavior, const char* what) {
   if (behavior == Behavior::kTimesOut) {
@@ -109,9 +115,12 @@ class FakeDecoder final : public detail::DecoderBackend {
     detail::check_cuda(cudaMemset(memory_, 128, pitch_ * kSide * 3 / 2), "cudaMemset");
   }
   ~FakeDecoder() override { cudaFree(memory_); }
-  void decode(std::span<const std::uint8_t> /*access_unit*/, std::uint64_t id, cudaStream_t stream,
+  void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, cudaStream_t stream,
               const detail::FrameSink& sink) override {
     behave(fakes().decode, "fake decoder");
+    if (fakes().inexact && std::ranges::equal(access_unit, kParameterSets)) {
+      return;
+    }
     if (fakes().damage) {
       ++damaged_;
       ++late_;
@@ -127,7 +136,7 @@ class FakeDecoder final : public detail::DecoderBackend {
     detail::sync_stream(stream, "fake decoder");
   }
   void flush(cudaStream_t /*stream*/, const detail::FrameSink& /*sink*/) override {}
-  [[nodiscard]] bool exact_ids() const noexcept override { return true; }
+  [[nodiscard]] bool exact_ids() const noexcept override { return !fakes().inexact; }
   [[nodiscard]] std::uint64_t damaged() const noexcept override { return damaged_; }
   [[nodiscard]] std::uint64_t late() const noexcept override { return late_; }
 
@@ -201,6 +210,7 @@ void reset_fakes() {
   fakes().encoders = 0;
   fakes().decoders = 0;
   fakes().damage = false;
+  fakes().inexact = false;
 }
 
 // A timeout is a DeviceTimeout, and drops the session: the next frame starts a new stream, with
@@ -247,6 +257,22 @@ void check_counts_kept() {
   VERIFY_MSG(
       decoder.damaged() == 2 && decoder.late() == 2,
       std::to_string(decoder.damaged()) + " damaged, " + std::to_string(decoder.late()) + " late");
+}
+
+// Where the decoder does not say which access unit a frame came from, an access unit of parameter
+// sets alone, which gives no frame, does not leave its pts for the next frame to take.
+void check_parameter_sets_alone() {
+  reset_fakes();
+  fakes().inexact = true;
+  VideoDecoder decoder(Codec::kH264, Backend::kNvcodec);
+  std::vector<DecodedFrame> frames = decoder.decode(kKeyframe, 10, nullptr);
+  VERIFY(frames.size() == 1 && frames[0].pts == 10);
+  VERIFY(decoder.decode(kParameterSets, 20, nullptr).empty());
+  frames = decoder.decode(kInterframe, 30, nullptr);
+  VERIFY(frames.size() == 1);
+  VERIFY_MSG(frames[0].pts == 30 && frames[0].unit == 2,
+             "pts " + std::to_string(frames[0].pts) + ", unit " + std::to_string(frames[0].unit));
+  fakes().inexact = false;
 }
 
 // A host tensor over `bytes` (which outlive it), with `shape`, `strides` in elements, and `dtype`.
@@ -475,6 +501,7 @@ int main(int argc, char** argv) {
       {"a timeout drops the decoder's session", check_decoder_timeout},
       {"a stop check ends a wait", check_stop_check},
       {"damaged and late frames stay counted", check_counts_kept},
+      {"parameter sets alone leave no pts behind", check_parameter_sets_alone},
       {"the image reader refuses malformed tensors", check_image_reader},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"a stopping run ends the encoder's wait", check_operator_stops},
