@@ -12,6 +12,7 @@
 #include <atomic>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <exception>
@@ -249,6 +250,10 @@ void validate(Options& opts) {
   }
   if (opts.count && *opts.count == 0) {
     throw std::invalid_argument("--count must be positive");
+  }
+  // NaN or a negative bound would pass every frame, silently turning the check off.
+  if (!std::isfinite(opts.min_psnr) || opts.min_psnr < 0.0) {
+    throw std::invalid_argument("--min-psnr must be a number of dB, 0 or more");
   }
 }
 

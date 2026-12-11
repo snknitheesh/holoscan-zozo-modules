@@ -68,6 +68,9 @@ codec_app_test(codec_app_bad_display 2 "--render-file needs --display offscreen"
   --display none --render-file x.ppm
 )
 codec_app_test(codec_app_bad_workers 2 "unknown option: --workers" --workers auto)
+codec_app_test(codec_app_bad_min_psnr 2 "--min-psnr must be a number of dB, 0 or more"
+  --display none --min-psnr nan
+)
 codec_app_test(codec_app_bad_benchmark 2 "--benchmark takes only --backend, not --qp"
   --benchmark 5 --qp 20
 )

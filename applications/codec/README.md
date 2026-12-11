@@ -48,7 +48,7 @@ In a container, `NVIDIA_DRIVER_CAPABILITIES` must include `video` (the repositor
 | `--period-ms N` | 33 | The camera's frame period |
 | `--display auto\|window\|offscreen\|none` | `auto` | A window when there is a display, else none |
 | `--render-file FILE` | none | Offscreen: the last rendered frame, as PPM |
-| `--min-psnr DB` | 0 (off) | Fail on a decoded frame below this |
+| `--min-psnr DB` | 0 (off) | Fail on a decoded frame below this; a number, 0 or more |
 | `--timeout-seconds N` | 60 | Fail when no frame comes for this long |
 | `--benchmark N` | off | Instead of the graph, time N frames of encoding and decoding at 1080p and 2160p for each codec on the `--backend` chosen, and print frames per second; takes no other option, and fails when a frame does not come out of the decoder |
 | `--compile-only true\|false` | `false` | Build and check the graph, print `plan=OK workers=N`, and exit |
