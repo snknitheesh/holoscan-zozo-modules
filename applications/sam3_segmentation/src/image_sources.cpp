@@ -257,7 +257,20 @@ ImageFileSourceOp::ImageFileSourceOp(ImageFileSourceConfig config) : config_(std
   total_ = config_.count == 0 ? static_cast<std::uint32_t>(config_.files.size()) : config_.count;
 }
 
-ImageFileSourceOp::~ImageFileSourceOp() = default;
+ImageFileSourceOp::~ImageFileSourceOp() { release_jpeg(); }
+
+void ImageFileSourceOp::release_jpeg() noexcept {
+  if (jpeg_done_ != nullptr) {
+    if (jpeg_pending_) {
+      cudaEventSynchronize(jpeg_done_);
+    }
+    cudaEventDestroy(jpeg_done_);
+    jpeg_done_ = nullptr;
+  }
+  jpeg_pending_ = false;
+  decoder_.reset();
+  jpeg_bytes_.clear();
+}
 
 void ImageFileSourceOp::setup(holoscan::OperatorSpec& spec) {
   spec.output(image, "image")
@@ -278,7 +291,7 @@ void ImageFileSourceOp::start() {
   pending_capture_.reset();
 }
 
-void ImageFileSourceOp::stop() { decoder_.reset(); }
+void ImageFileSourceOp::stop() { release_jpeg(); }
 
 holoscan::expected<void, holoscan::Error> ImageFileSourceOp::compute(
     holoscan::ExecutionContext& context) {
@@ -313,16 +326,35 @@ holoscan::expected<void, holoscan::Error> ImageFileSourceOp::compute(
       if (!decoder_) {
         decoder_ = std::make_unique<JpegDecoder>();
       }
-      const std::vector<std::uint8_t> bytes = read_file(path);
-      const std::string error = decoder_->decode(bytes, info.width, info.height, config_.bgr,
-                                                 writer->data_as<std::uint8_t>(), pitch, stream);
-      if (!error.empty()) {
-        return holoscan::make_unexpected(failure(path.string() + ": " + error));
+      if (jpeg_done_ == nullptr) {
+        if (const cudaError_t status =
+                cudaEventCreateWithFlags(&jpeg_done_, cudaEventDisableTiming);
+            status != cudaSuccess) {
+          jpeg_done_ = nullptr;
+          return holoscan::make_unexpected(
+              failure(std::string("cudaEventCreateWithFlags: ") + cudaGetErrorString(status)));
+        }
       }
-      // The decoder may still read `bytes`; wait before they go.
-      if (const cudaError_t status = cudaStreamSynchronize(stream); status != cudaSuccess) {
+      // The previous decode, which may have run on another stream, is done
+      // with the bytes and the decoder.
+      if (jpeg_pending_) {
+        if (const cudaError_t status = cudaEventSynchronize(jpeg_done_); status != cudaSuccess) {
+          return holoscan::make_unexpected(
+              failure(path.string() + ": " + cudaGetErrorString(status)));
+        }
+        jpeg_pending_ = false;
+      }
+      jpeg_bytes_ = read_file(path);
+      const std::string error = decoder_->decode(jpeg_bytes_, info.width, info.height, config_.bgr,
+                                                 writer->data_as<std::uint8_t>(), pitch, stream);
+      // Recorded even after a failed decode, which may have queued work.
+      if (const cudaError_t status = cudaEventRecord(jpeg_done_, stream); status != cudaSuccess) {
         return holoscan::make_unexpected(
             failure(path.string() + ": " + cudaGetErrorString(status)));
+      }
+      jpeg_pending_ = true;
+      if (!error.empty()) {
+        return holoscan::make_unexpected(failure(path.string() + ": " + error));
       }
     } else {
       int width = 0;
@@ -619,7 +651,7 @@ holoscan::expected<void, holoscan::Error> CameraSourceOp::compute(
     frame.header->capture_timestamp_ns = captured.timestamp_ns;
     frame.header->device_sequence = buffer.sequence;
     emitted = image.emit_tensor(
-        std::move(*loan), descriptor(config_.width, config_.height, PixelFormat::kRgb8),
+        std::move(*loan), std::move(frame),
         holoscan::EmitOptions{.capture_time = captured, .frame_id = emitted_ + 1U});
   }
   // The buffer goes back to the camera whatever happened to the frame.

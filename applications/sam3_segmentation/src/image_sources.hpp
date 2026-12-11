@@ -11,6 +11,8 @@
 
 #pragma once
 
+#include <cuda_runtime_api.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -131,6 +133,14 @@ class ImageFileSourceOp final : public holoscan::Operator<> {
   std::uint32_t emitted_{};
   std::optional<holoscan::TimePoint> pending_capture_;
   std::unique_ptr<JpegDecoder> decoder_;
+  // The last JPEG's bytes, which its decode may read until `jpeg_done_`, an
+  // event recorded after it on its stream. The next JPEG waits for it before
+  // reusing the bytes and the decoder: by then it is long done.
+  std::vector<std::uint8_t> jpeg_bytes_;
+  cudaEvent_t jpeg_done_{};
+  bool jpeg_pending_{};
+
+  void release_jpeg() noexcept;
 };
 
 struct CameraSourceConfig {

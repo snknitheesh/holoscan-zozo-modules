@@ -136,7 +136,7 @@ sends its last frame again until it is reported, as a frame may be lost on the w
 | `Sam3OverlayOp` | One `cudaStreamSynchronize` | The count, scores, boxes and prompt ids to pinned host memory, about 25 bytes per instance slot |
 | Reporter | One for the instances, which marks the latency, and one more when it reads the masks, labels or image | Only what the mode reads: the count; the scores, boxes and prompt ids when it verifies or prints; the masks when it verifies; the labels and the image when it writes images; the image for the reference check |
 | Synthetic source | None | GPU frames: one copy from pageable memory, which the driver stages before the call returns |
-| File source | One `cudaStreamSynchronize` per JPEG (nvJPEG reads the file's bytes) | PPM: one copy from pageable memory |
+| File source | Before each JPEG, a wait for the previous one's decode, which nvJPEG may still be reading the file's bytes for; it is normally long done | PPM: one copy from pageable memory |
 
 ### Options
 
