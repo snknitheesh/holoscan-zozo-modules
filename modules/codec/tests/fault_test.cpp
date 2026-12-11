@@ -612,6 +612,20 @@ void check_operator_stops() {
              result.describe_failure());
 }
 
+// With no GPU visible, probing does not throw: each backend that otherwise works (the fakes) is
+// unavailable, its start-up check saying why.
+void check_no_gpu() {
+  for (const Codec codec : {Codec::kH264, Codec::kH265}) {
+    std::vector<BackendStatus> statuses;
+    const bool threw = test::throws<std::exception>([&] { statuses = probe_encoder_backends(codec); });
+    VERIFY_MSG(!threw, "probing threw");
+    for (const BackendStatus& status : statuses) {
+      VERIFY_MSG(!status.available && status.detail.find("start-up check failed") != std::string::npos,
+                 std::string(backend_name(status.backend)) + ": " + status.detail);
+    }
+  }
+}
+
 // A hung nvcodec engine fails its start-up check within seconds, saying so, and auto falls
 // through to v4l2; nvcodec chosen outright fails with the same reason.
 void check_hung_engine() {
@@ -646,6 +660,11 @@ void check_hung_engine() {
 
 int main(int argc, char** argv) {
   using namespace holoscan::codec;  // NOLINT(build/namespaces)
+  if (argc > 1 && std::string(argv[1]) == "no-gpu") {
+    // Run with no CUDA device visible: probing reports every backend unavailable, saying why.
+    fakes().v4l2 = true;
+    return test::run({{"probing without a GPU reports, not throws", check_no_gpu}});
+  }
   int devices = 0;
   if (cudaGetDeviceCount(&devices) != cudaSuccess || devices == 0) {
     std::cout << "SKIPPED: no CUDA device\n";

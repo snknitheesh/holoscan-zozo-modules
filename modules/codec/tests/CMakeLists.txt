@@ -48,6 +48,12 @@ target_link_libraries(
 add_test(NAME codec_round_trip COMMAND codec_test)
 add_test(NAME codec_faults COMMAND codec_fault_test)
 add_test(NAME codec_faults_hung_engine COMMAND codec_fault_test hung)
+# Probing with no GPU visible (the fakes stand for backends that would otherwise work).
+add_test(NAME codec_faults_no_gpu COMMAND codec_fault_test no-gpu)
+set_tests_properties(
+  codec_faults_no_gpu
+  PROPERTIES LABELS "codec;gpu" TIMEOUT 300 ENVIRONMENT "CUDA_VISIBLE_DEVICES="
+)
 add_test(NAME codec_operators COMMAND codec_operator_test)
 add_test(NAME codec_real_data COMMAND codec_real_data_test)
 set_tests_properties(

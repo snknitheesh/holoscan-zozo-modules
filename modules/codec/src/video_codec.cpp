@@ -175,7 +175,12 @@ std::string run_self_test(Backend backend, Codec codec, bool decode, int device)
 // caller but the promise it owns a share of, and the process-wide state it uses (the driver
 // libraries, the CUDA contexts) is never destroyed, so the process can exit while it runs.
 std::string self_test(Backend backend, Codec codec, bool decode) {
-  const int device = detail::current_device();
+  int device = 0;
+  try {
+    device = detail::current_device();
+  } catch (const std::exception& error) {
+    return error.what();  // No CUDA device to check on (none visible, say).
+  }
   auto result = std::make_shared<std::promise<std::string>>();
   std::future<std::string> outcome = result->get_future();
   std::thread([=] { result->set_value(run_self_test(backend, codec, decode, device)); }).detach();
