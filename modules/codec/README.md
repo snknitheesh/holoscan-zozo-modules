@@ -211,7 +211,7 @@ the SMs, NVDEC about 48 %. The demo's `ci` mode prints these figures in every CI
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-codec 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::codec)
 ```
@@ -251,7 +251,7 @@ video and measures PSNR. `holoscan-codec_WITH_V4L2` tells whether the installed 
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 - At run time, an NVIDIA driver with `libnvidia-encode` and `libnvcuvid` (R530 or newer), or
   Jetson Orin's V4L2 codec devices with VPI 4.
@@ -309,8 +309,10 @@ holoscan --project-root modules/codec package holoscan-codec --language cpp \
   --pkg-generator DEB --local
 ```
 
-This writes `holoscan-codec_1.0.0_<arch>.deb`, which installs to `/usr` and depends on
-`holoscan (>= 5.0.0)`; the codec libraries come with the NVIDIA driver and VPI with JetPack.
+This builds for every major GPU architecture and writes `holoscan-codec_1.0.0_<arch>.deb` to the
+current directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`,
+so `apt install ./holoscan-codec_1.0.0_<arch>.deb` needs NVIDIA's CUDA repository; the codec
+libraries come with the NVIDIA driver, and VPI with JetPack.
 
 ## Licenses
 

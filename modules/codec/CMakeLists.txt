@@ -54,8 +54,10 @@ if(HOLOSCAN_CODEC_BUILD_TESTING)
   # The operator tests use the SDK's operator test harness.
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
+# The SDK minor release the installed packages accept: the one found here.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/holoscan_sdk_pin.cmake")
 
 # The Video Codec SDK's interface headers (MIT), as FFmpeg's nv-codec-headers ship them: the
 # release for SDK 12.1, which drivers from 530 on support. Only the headers: the libraries come

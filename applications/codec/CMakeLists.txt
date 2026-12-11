@@ -9,7 +9,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_TESTING "Build the demo's tests" OFF)
 
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io visualization)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io visualization)
 find_package(holoscan-codec 1.0 REQUIRED CONFIG)
 find_package(CUDAToolkit REQUIRED)
 

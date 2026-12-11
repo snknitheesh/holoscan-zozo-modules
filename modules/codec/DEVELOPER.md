@@ -4,9 +4,9 @@
 
 ```text
 codec/
-├── CMakeLists.txt              Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt              Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json               Module metadata (urn:holoscan:module:v2)
-├── cmake/                      Package config template; the CLI template's Debian helper
+├── cmake/                      Package config template, SDK pin; the CLI template's Debian helper
 ├── include/holoscan/codec/     Installed public API
 ├── schemas/                    The EncodedVideoFrame FlatBuffers schema
 ├── src/                        Operators, VideoEncoder/VideoDecoder, backends, CUDA kernels

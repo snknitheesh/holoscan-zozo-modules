@@ -7,11 +7,15 @@
 # depends on the SDK only.
 include("${PROJECT_SOURCE_DIR}/cmake/holohub_configure_deb.cmake")
 
+# The SDK's own packages for the components the library links, from the SDK minor release it
+# is built against up to the next one (cmake/holoscan_sdk_pin.cmake).
+holoscan_sdk_debian_depends(_depends core sensor_io)
+
 holohub_configure_deb(
   NAME "holoscan-codec"
   DESCRIPTION "${PROJECT_DESCRIPTION}"
   VERSION "${PROJECT_VERSION}"
   VENDOR "zozo"
   CONTACT "zozo <snknitheesh@gmail.com>"
-  DEPENDS "holoscan (>= 5.0.0)"
+  DEPENDS "${_depends}"
 )
