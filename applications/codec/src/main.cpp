@@ -428,7 +428,8 @@ int execute(const Options& opts, SignalDomain& signals) {
     }
     auto visualizer =
         graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                 viz::FrameTrigger{viz::LayerTrigger{0}}, max_input_age);
+                                 viz::HolovizOpOptions{.trigger = viz::LayerTrigger{0},
+                                                       .max_input_age = max_input_age});
     std::optional<holoscan::PartitionHandle> display;
     if (one_worker) {
       display.emplace(graph.partition("display"));
