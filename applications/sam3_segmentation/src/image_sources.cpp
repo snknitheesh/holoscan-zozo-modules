@@ -25,6 +25,7 @@
 #include <holoscan/core/payload_options.hpp>
 #include <holoscan/core/tensor_contract.hpp>
 #include <holoscan/core/tensor_output_loan.hpp>
+#include <holoscan/logger/logger.hpp>
 #include <holoscan/sam3/synthetic_scene.hpp>
 // clang-format groups these Linux headers with the SDK's; cpplint wants them first.
 #include <linux/videodev2.h>  // NOLINT(build/include_order)
@@ -494,6 +495,7 @@ void CameraSourceOp::start() {
   }
   emitted_ = 0;
   last_sequence_.reset();
+  logged_stamp_ = false;
   v4l2_requestbuffers request{};
   request.count = kCameraBuffers;
   request.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
@@ -580,6 +582,22 @@ holoscan::expected<void, holoscan::Error> CameraSourceOp::compute(
       captured.timestamp_ns -= age;
     }
   }
+  if (!logged_stamp_) {
+    logged_stamp_ = true;
+    // The capture time is the driver's stamp: at the start of the exposure, or
+    // at the end of the frame, which is later by the exposure and the readout.
+    const bool end_of_frame =
+        (buffer.flags & V4L2_BUF_FLAG_TSTAMP_SRC_MASK) == V4L2_BUF_FLAG_TSTAMP_SRC_EOF;
+    const bool monotonic =
+        (buffer.flags & V4L2_BUF_FLAG_TIMESTAMP_MASK) == V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
+    HOLOSCAN_LOG_INFO("CameraSourceOp: {}",
+                      !monotonic     ? "the camera's frames carry no monotonic time stamp; the "
+                                       "capture time is when each frame is read"
+                      : end_of_frame ? "the capture time is the driver's stamp at the end of "
+                                       "each frame, after its exposure and readout"
+                                     : "the capture time is the driver's stamp at the start of "
+                                       "each frame's exposure");
+  }
   const auto* yuyv = static_cast<const std::uint8_t*>(buffers_[buffer.index].data);
   Result emitted;
   auto loan = image.allocate_tensor(holoscan::TensorLoanRequest{
@@ -595,6 +613,11 @@ holoscan::expected<void, holoscan::Error> CameraSourceOp::compute(
              !committed) {
     emitted = committed;
   } else {
+    holoscan::schema::ImageT frame = descriptor(config_.width, config_.height, PixelFormat::kRgb8);
+    frame.header = std::make_shared<holoscan::schema::HeaderT>();
+    frame.header->frame_id = "camera";
+    frame.header->capture_timestamp_ns = captured.timestamp_ns;
+    frame.header->device_sequence = buffer.sequence;
     emitted = image.emit_tensor(
         std::move(*loan), descriptor(config_.width, config_.height, PixelFormat::kRgb8),
         holoscan::EmitOptions{.capture_time = captured, .frame_id = emitted_ + 1U});

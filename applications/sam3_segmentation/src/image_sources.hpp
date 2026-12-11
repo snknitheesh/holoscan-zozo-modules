@@ -154,8 +154,9 @@ struct CameraSourceConfig {
 void check_camera(const CameraSourceConfig& config);
 
 // RGB8 frames in host memory from a V4L2 camera offering YUYV at the
-// requested size, numbered from 1 and stamped with their capture time. Only
-// the camera's newest frame goes out. Connect it with drop-oldest edges
+// requested size, numbered from 1 and stamped with their capture time, with a
+// header naming the camera frame "camera" and carrying the driver's sequence
+// number. Only the camera's newest frame goes out. Connect it with drop-oldest edges
 // (edges.hpp), so that a frame arriving while the segmenter is busy replaces
 // the one waiting; on a blocking edge, a frame the segmenter has no room for
 // is dropped here.
@@ -191,6 +192,8 @@ class CameraSourceOp final : public holoscan::Operator<> {
   std::uint32_t emitted_{};
   // The driver's sequence number of the last frame read, if any.
   std::optional<std::uint32_t> last_sequence_;
+  // Whether the point in the frame the driver stamps has been logged.
+  bool logged_stamp_{};
 };
 
 }  // namespace sam3_app
