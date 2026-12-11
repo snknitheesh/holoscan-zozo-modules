@@ -58,6 +58,8 @@ struct Fakes {
   // nvcodec's engine never answers, as after a wedge; a v4l2 backend exists and works.
   std::atomic<bool> nvcodec_hung{false};
   std::atomic<bool> v4l2{false};
+  // Each access unit the fake decoder decodes counts as damaged, and as late.
+  std::atomic<bool> damage{false};
 };
 Fakes& fakes() {
   static Fakes instance;
@@ -107,6 +109,10 @@ class FakeDecoder final : public detail::DecoderBackend {
   void decode(std::span<const std::uint8_t> /*access_unit*/, std::uint64_t id, cudaStream_t stream,
               const detail::FrameSink& sink) override {
     behave(fakes().decode, "fake decoder");
+    if (fakes().damage) {
+      ++damaged_;
+      ++late_;
+    }
     const auto* luma = static_cast<const std::uint8_t*>(memory_);
     sink(detail::Nv12Frame{.luma = luma,
                            .luma_pitch = pitch_,
@@ -119,9 +125,13 @@ class FakeDecoder final : public detail::DecoderBackend {
   }
   void flush(cudaStream_t /*stream*/, const detail::FrameSink& /*sink*/) override {}
   [[nodiscard]] bool exact_ids() const noexcept override { return true; }
+  [[nodiscard]] std::uint64_t damaged() const noexcept override { return damaged_; }
+  [[nodiscard]] std::uint64_t late() const noexcept override { return late_; }
 
  private:
   static constexpr int kSide = 160;
+  std::uint64_t damaged_{};
+  std::uint64_t late_{};
   void* memory_{};
   std::size_t pitch_{};
 };
@@ -187,6 +197,7 @@ void reset_fakes() {
   fakes().decode = Behavior::kWorks;
   fakes().encoders = 0;
   fakes().decoders = 0;
+  fakes().damage = false;
 }
 
 // A timeout is a DeviceTimeout, and drops the session: the next frame starts a new stream, with
@@ -218,6 +229,21 @@ void check_decoder_timeout() {
   VERIFY(decoder.skipped() == 1);
   VERIFY(decoder.decode(kKeyframe, 3, nullptr).size() == 1);
   VERIFY_MSG(fakes().decoders == 2, std::to_string(fakes().decoders) + " sessions");
+}
+
+// The damaged and late frames a session counts stay counted after the session ends.
+void check_counts_kept() {
+  reset_fakes();
+  fakes().damage = true;
+  VideoDecoder decoder(Codec::kH264, Backend::kNvcodec);
+  VERIFY(decoder.decode(kKeyframe, 0, nullptr).size() == 1);
+  VERIFY(decoder.damaged() == 1 && decoder.late() == 1);
+  VERIFY(decoder.flush(nullptr).empty());  // Ends the session.
+  VERIFY(decoder.damaged() == 1 && decoder.late() == 1);
+  VERIFY(decoder.decode(kKeyframe, 1, nullptr).size() == 1);
+  VERIFY_MSG(decoder.damaged() == 2 && decoder.late() == 2,
+             std::to_string(decoder.damaged()) + " damaged, " + std::to_string(decoder.late()) +
+                 " late");
 }
 
 // A wait gives up, with WaitCancelled, once the stop check asks; long before its deadline.
@@ -389,6 +415,7 @@ int main(int argc, char** argv) {
       {"a timeout drops the encoder's session", check_encoder_timeout},
       {"a timeout drops the decoder's session", check_decoder_timeout},
       {"a stop check ends a wait", check_stop_check},
+      {"damaged and late frames stay counted", check_counts_kept},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"a stopping run ends the encoder's wait", check_operator_stops},
   });

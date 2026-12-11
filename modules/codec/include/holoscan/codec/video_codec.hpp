@@ -176,6 +176,10 @@ class VideoDecoder {
   // (the v4l2 decoder, when it falls behind: it then stops waiting for each frame until it has
   // caught up).
   [[nodiscard]] std::uint64_t late() const noexcept;
+  // Frames handed out although NVDEC reported errors decoding them, as from a damaged access
+  // unit: shown with errors or with the damage concealed, as a player shows them. Jetson Orin's
+  // decoder does not report this, and its count stays 0.
+  [[nodiscard]] std::uint64_t damaged() const noexcept;
   // As VideoEncoder::set_stop_check(), for decode() and flush().
   void set_stop_check(StopCheck check);
 

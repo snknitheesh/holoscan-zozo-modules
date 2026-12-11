@@ -72,6 +72,9 @@ class DecoderBackend {
   // With low latency, the access units whose frame came out of a later decode() than their own,
   // as when the decoder fell behind.
   [[nodiscard]] virtual std::uint64_t late() const noexcept { return 0; }
+  // Frames handed out although the hardware reported errors decoding them (a damaged stream),
+  // where it says.
+  [[nodiscard]] virtual std::uint64_t damaged() const noexcept { return 0; }
 
  protected:
   DecoderBackend() = default;

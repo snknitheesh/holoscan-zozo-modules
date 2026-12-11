@@ -93,6 +93,7 @@ class NvcodecDecoder final : public DecoderBackend {
 
   // Tagged by decode surface (see the top of this file).
   [[nodiscard]] bool exact_ids() const noexcept override { return true; }
+  [[nodiscard]] std::uint64_t damaged() const noexcept override { return damaged_; }
 
   void flush(cudaStream_t stream, const FrameSink& sink) override {
     CUVIDSOURCEDATAPACKET packet{};
@@ -215,7 +216,10 @@ class NvcodecDecoder final : public DecoderBackend {
     }
     const auto& library = cuvid_library();
     try {
-      wait_for_decoding(shown->picture_index);
+      if (const auto decoded = wait_for_decoding(shown->picture_index);
+          decoded == cuvidDecodeStatus_Error || decoded == cuvidDecodeStatus_Error_Concealed) {
+        ++damaged_;  // Shown all the same, as a player would: with errors, or concealed.
+      }
     } catch (...) {
       sink_error_ = std::current_exception();
       return 0;
@@ -263,21 +267,28 @@ class NvcodecDecoder final : public DecoderBackend {
   }
 
   // Waits until NVDEC has decoded surface `picture`, which mapping it would wait for without a
-  // deadline. Where the driver cannot tell, mapping waits.
-  void wait_for_decoding(int picture) const {
+  // deadline, and returns how the decoding went. Where the driver cannot tell, mapping waits,
+  // and this returns cuvidDecodeStatus_Invalid.
+  [[nodiscard]] cuvidDecodeStatus wait_for_decoding(int picture) const {
     const auto get_status = cuvid_library().get_decode_status;
     if (get_status == nullptr) {
-      return;
+      return cuvidDecodeStatus_Invalid;
     }
+    CUVIDGETDECODESTATUS status{};
     const auto decoded = [&] {
-      CUVIDGETDECODESTATUS status{};
-      return get_status(decoder_, picture, &status) != CUDA_SUCCESS ||
-             status.decodeStatus != cuvidDecodeStatus_InProgress;
+      status = {};
+      if (get_status(decoder_, picture, &status) != CUDA_SUCCESS) {
+        status.decodeStatus = cuvidDecodeStatus_Invalid;
+        return true;
+      }
+      return status.decodeStatus != cuvidDecodeStatus_InProgress;
     };
     if (!poll_until(decoded, kEngineTimeout, "NVDEC decoding a frame", kSpinTime)) {
       throw_timeout("NVDEC decoding a frame", kEngineTimeout);
     }
+    return status.decodeStatus;
   }
+
 
   static int CUDAAPI on_sequence(void* self, CUVIDEOFORMAT* format) {
     return static_cast<NvcodecDecoder*>(self)->sequence(*format);
@@ -299,6 +310,8 @@ class NvcodecDecoder final : public DecoderBackend {
   int height_{};
   // The decode surfaces the decoder was made with.
   unsigned surfaces_{};
+  // Frames NVDEC reported decoding errors in.
+  std::uint64_t damaged_{};
   // The id of the access unit being parsed, and of the one each decode surface was decoded from.
   std::uint64_t parsing_{};
   std::map<int, std::uint64_t> surface_ids_;

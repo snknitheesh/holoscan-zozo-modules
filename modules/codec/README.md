@@ -111,7 +111,9 @@ stream: `VideoDecoderOp` decodes it, emits every frame the decoder still holds, 
 at the next keyframe. `VideoEncoderOp` sets it on the last access unit of each stream when
 `frames_per_stream` is not 0, and starts the next stream with a keyframe; a finite source sets it
 to its frame count, as the demo does. Without it, the frames still in the decoder when the run
-stops are lost, and `stop()` logs how many.
+stops are lost, and `stop()` logs how many. A frame NVDEC reports decoding errors in (from a damaged
+access unit) is emitted all the same, as a player shows it: `VideoDecoderOp` warns once, and
+`stop()` logs how many (Jetson Orin's decoder does not report them).
 
 The operators log their backend once, for example:
 

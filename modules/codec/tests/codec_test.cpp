@@ -350,6 +350,35 @@ void check_stream_edges(Codec codec, Backend backend) {
   for (std::size_t i = 0; i < pts.size(); ++i) VERIFY(pts[i] == static_cast<std::int64_t>(i + 5));
 }
 
+// A damaged access unit still gives its frame, and a clean stream counts no damaged frame.
+// Whether NVDEC reports the damage depends on the stream: on an RTX 5090 it reported this
+// damage for about one in five 8-frame clips of the test video, so the count is not required
+// (the fault tests check how the count is kept).
+void check_damaged(Codec codec, Backend backend) {
+  constexpr std::size_t kDamaged = 4;
+  EncoderSettings settings = settings_for(codec, backend);
+  settings.rate_control = RateControl::kConstQp;
+  settings.qp = 22;
+  VideoEncoder encoder(settings);
+  auto units = encode_video(encoder, 640, 480, 8);
+  Stream stream;
+  const auto decode_all = [&](VideoDecoder& decoder) {
+    std::size_t count = 0;
+    for (const EncodedFrame& unit : units) {
+      count += decoder.decode(unit.data, unit.pts, stream.stream).size();
+    }
+    return count + decoder.flush(stream.stream).size();
+  };
+  VideoDecoder clean(codec, backend);
+  VERIFY(decode_all(clean) == units.size());
+  VERIFY(clean.damaged() == 0);
+  // The second half of the slice data, overwritten with bytes no start code has.
+  std::vector<std::uint8_t>& data = units[kDamaged].data;
+  std::fill(data.begin() + static_cast<std::ptrdiff_t>(data.size() / 2), data.end(), 0xA5);
+  VideoDecoder decoder(codec, backend);
+  VERIFY(decode_all(decoder) == units.size());
+}
+
 // A stream with B-frames from another encoder, its access units in decode order: every frame
 // comes back once, in display order, with the pts of its own access unit, and looks most like its
 // own source frame.
@@ -521,6 +550,7 @@ int main() {
                        [=] { check_stream_edges(codec, backend); }});
       cases.push_back({name + ": B-frames from another encoder, reordering decoder",
                        [=] { check_reordered(codec, backend); }});
+      cases.push_back({name + ": a damaged access unit", [=] { check_damaged(codec, backend); }});
       cases.push_back({name + ": a stream needing more decode surfaces",
                        [=] { check_more_surfaces(codec, backend); }});
       cases.push_back({name + ": frames to a sink, end of stream",

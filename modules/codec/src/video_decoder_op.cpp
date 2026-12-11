@@ -225,6 +225,9 @@ struct VideoDecoderOp::State {
   // Access units whose image came late (VideoDecoder::late()), of decoders replaced so far.
   std::uint64_t late{};
   bool late_logged{};
+  // Images NVDEC reported errors in (VideoDecoder::damaged()), of decoders replaced so far.
+  std::uint64_t damaged{};
+  bool damaged_logged{};
   // Frames waiting for room in the output, oldest first, and copies' memory to reuse.
   std::deque<Held> held;
   std::vector<Held> spare;
@@ -302,6 +305,7 @@ void VideoDecoderOp::start() {
   state.empty = 0;
   state.ends = 0;
   state.late = 0;
+  state.damaged = 0;
   state.held.clear();
   // The cold part of the setup, here rather than on the first access unit: loading the libraries,
   // opening the devices and choosing the backend. The hardware session itself needs the stream's
@@ -341,6 +345,12 @@ void VideoDecoderOp::stop() {
         "keyframe and {} empty ones gave none, {} were still in the decoder, and {} decoded "
         "frames were still waiting for room in the output",
         state.decoded, state.ends, skipped, state.empty, state.pending.size(), state.held.size());
+    if (const std::uint64_t damaged =
+            state.damaged + (state.decoder ? state.decoder->damaged() : 0U);
+        damaged > 0) {
+      HOLOSCAN_LOG_WARN("VideoDecoderOp: {} images had decoding errors the decoder reported",
+                        damaged);
+    }
     if (const std::uint64_t late = state.late + (state.decoder ? state.decoder->late() : 0U);
         late > 0) {
       HOLOSCAN_LOG_INFO(
@@ -553,7 +563,10 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
               "are dropped",
               codec_name(codec), message.width, message.height, state.pending.size());
         }
-        if (state.decoder) state.late += state.decoder->late();
+        if (state.decoder) {
+          state.late += state.decoder->late();
+          state.damaged += state.decoder->damaged();
+        }
         state.decoder = std::make_unique<VideoDecoder>(codec, config_.backend, config_.low_latency);
         state.pending.clear();
         state.width = message.width;
@@ -597,6 +610,12 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       ++state.ends;
     }
     const bool ending = end && state.decoder;
+    if (!state.damaged_logged && state.decoder && state.decoder->damaged() > 0) {
+      state.damaged_logged = true;
+      HOLOSCAN_LOG_WARN(
+          "VideoDecoderOp: the decoder reported errors in a frame, emitted all the same (a "
+          "damaged access unit; counted at stop)");
+    }
     if (!state.late_logged && state.decoder && state.decoder->late() > 0) {
       state.late_logged = true;
       HOLOSCAN_LOG_WARN(
