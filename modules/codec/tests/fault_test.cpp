@@ -711,11 +711,13 @@ void check_operator_stops() {
 void check_no_gpu() {
   for (const Codec codec : {Codec::kH264, Codec::kH265}) {
     std::vector<BackendStatus> statuses;
-    const bool threw = test::throws<std::exception>([&] { statuses = probe_encoder_backends(codec); });
+    const bool threw =
+        test::throws<std::exception>([&] { statuses = probe_encoder_backends(codec); });
     VERIFY_MSG(!threw, "probing threw");
     for (const BackendStatus& status : statuses) {
-      VERIFY_MSG(!status.available && status.detail.find("start-up check failed") != std::string::npos,
-                 std::string(backend_name(status.backend)) + ": " + status.detail);
+      VERIFY_MSG(
+          !status.available && status.detail.find("start-up check failed") != std::string::npos,
+          std::string(backend_name(status.backend)) + ": " + status.detail);
     }
   }
 }
