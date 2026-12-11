@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "backend.hpp"
 #include "v4l2_device.hpp"
 #include "v4l2_nv_extensions.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec::detail {
 namespace {
@@ -136,13 +138,22 @@ class V4l2Encoder final : public EncoderBackend {
     const auto free_buffer = std::find_if(raw_buffers_.begin(), raw_buffers_.end(),
                                           [](const V4l2Buffer& b) { return !b.queued; });
     if (free_buffer == raw_buffers_.end()) {
-      throw std::runtime_error("v4l2 encoder: no input buffer came back");
+      throw_timeout("v4l2 encoder: waiting for an input buffer", kEncodeTimeout);
     }
     V4l2Buffer& buffer = *free_buffer;
     const auto index = static_cast<std::uint32_t>(free_buffer - raw_buffers_.begin());
     for (const V4l2Buffer::Plane& plane : buffer.planes) {
       sync_dmabuf(plane.dmabuf, DMA_BUF_SYNC_START);
     }
+    struct EndSync {
+      const V4l2Buffer& buffer;
+      ~EndSync() {
+        for (const V4l2Buffer::Plane& plane : buffer.planes) {
+          sync_dmabuf(plane.dmabuf, DMA_BUF_SYNC_END);
+        }
+      }
+    };
+    std::optional<EndSync> end_sync{EndSync{buffer}};
     // On the caller's stream, after the work that wrote the frame; one wait for both copies.
     const cudaError_t luma =
         cudaMemcpy2DAsync(buffer.planes[0].data, luma_pitch_, frame.luma, frame.luma_pitch,
@@ -152,14 +163,9 @@ class V4l2Encoder final : public EncoderBackend {
         cudaMemcpy2DAsync(buffer.planes[1].data, chroma_pitch_, frame.chroma, frame.chroma_pitch,
                           static_cast<std::size_t>(width_), static_cast<std::size_t>(height_ / 2),
                           cudaMemcpyDeviceToHost, stream);
-    const cudaError_t copied = cudaStreamSynchronize(stream);
-    for (const V4l2Buffer::Plane& plane : buffer.planes) {
-      sync_dmabuf(plane.dmabuf, DMA_BUF_SYNC_END);
-    }
-    check_cuda(luma != cudaSuccess     ? luma
-               : chroma != cudaSuccess ? chroma
-                                       : copied,
-               "v4l2 encoder: copying the frame");
+    check_cuda(luma != cudaSuccess ? luma : chroma, "v4l2 encoder: copying the frame");
+    sync_stream(stream, "v4l2 encoder: copying the frame");
+    end_sync.reset();
     device_.queue(
         kRaw, index,
         {static_cast<std::uint32_t>(luma_pitch_ * static_cast<std::size_t>(height_)),
@@ -169,8 +175,9 @@ class V4l2Encoder final : public EncoderBackend {
     buffer.queued = true;
 
     V4l2Device::Dequeued done;
-    if (!wait_until([&] { return device_.dequeue(kCoded, 1, done); }, kEncodeTimeout)) {
-      throw std::runtime_error("v4l2 encoder: no access unit within 2 s");
+    if (!poll_until([&] { return device_.dequeue(kCoded, 1, done); }, kEncodeTimeout,
+                    "v4l2 encoder: encoding a frame")) {
+      throw_timeout("v4l2 encoder: encoding a frame", kEncodeTimeout);
     }
     const std::uint8_t* bytes = coded_buffers_[done.index].planes[0].data;
     std::vector<std::uint8_t> access_unit(bytes, bytes + done.used[0]);
@@ -255,7 +262,7 @@ class V4l2Encoder final : public EncoderBackend {
       return std::any_of(raw_buffers_.begin(), raw_buffers_.end(),
                          [](const V4l2Buffer& b) { return !b.queued; });
     };
-    wait_until(any_free, kEncodeTimeout);
+    (void)poll_until(any_free, kEncodeTimeout, "v4l2 encoder: waiting for an input buffer");
   }
 
   V4l2Device device_;

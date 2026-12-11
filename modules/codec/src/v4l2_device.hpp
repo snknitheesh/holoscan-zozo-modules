@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // A Jetson V4L2 codec device (/dev/v4l2-nvenc, /dev/v4l2-nvdec) through NVIDIA's libv4l2, loaded
-// at run time: memory-to-memory, multi-planar, MMAP buffers on both queues. Module-private.
+// at run time: memory-to-memory, multi-planar, MMAP buffers on both queues. libv4l2's file
+// descriptors do not work with poll(), so the backends poll the queues (poll_until in wait.hpp).
+// Module-private.
 
 #pragma once
 
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-#include <thread>
 #include <vector>
 
 #include <linux/videodev2.h>  // NOLINT(build/include_order)
@@ -80,21 +80,6 @@ class V4l2Device {
  private:
   int fd_{-1};
 };
-
-// Waits in short sleeps until `ready()` is true or `timeout` passes; returns ready(). libv4l2's
-// file descriptors do not work with poll(), so the backends poll the queues this way.
-template <typename Ready>
-bool wait_until(Ready&& ready, std::chrono::milliseconds timeout) {
-  constexpr std::chrono::microseconds kPollInterval{100};
-  const auto deadline = std::chrono::steady_clock::now() + timeout;
-  while (!ready()) {
-    if (std::chrono::steady_clock::now() >= deadline) {
-      return ready();
-    }
-    std::this_thread::sleep_for(kPollInterval);
-  }
-  return true;
-}
 
 // "<what>: <strerror(errno)>" as a runtime_error.
 [[noreturn]] void throw_errno(const char* what);

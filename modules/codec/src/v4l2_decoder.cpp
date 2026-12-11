@@ -30,6 +30,7 @@
 #include "backend.hpp"
 #include "v4l2_device.hpp"
 #include "v4l2_nv_extensions.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec::detail {
 namespace {
@@ -177,15 +178,18 @@ class V4l2Decoder final : public DecoderBackend {
     // frames one or two access units late; after that, each access unit's frame follows within
     // a few milliseconds. Low latency waits for this access unit's own frame.
     if (frame_buffers_.empty()) {
-      wait_until([&] { return collect(stream, sink) && !frame_buffers_.empty(); }, kSetUpTimeout);
+      if (!poll_until([&] { return collect(stream, sink) && !frame_buffers_.empty(); },
+                      kSetUpTimeout, "v4l2 decoder: setting up for the stream")) {
+        throw_timeout("v4l2 decoder: setting up for the stream", kSetUpTimeout);
+      }
       return;
     }
-    const bool caught_up = wait_until(
+    const bool caught_up = poll_until(
         [&] {
           return collect(stream, sink) &&
                  (!low_latency_ || lagging_ || (shown_ && last_shown_ >= id));
         },
-        shown_ ? kFrameTimeout : kWarmUpTimeout);
+        shown_ ? kFrameTimeout : kWarmUpTimeout, "v4l2 decoder: decoding a frame");
     if (low_latency_ && shown_ && !caught_up) {
       // The stream holds frames back after all: stop waiting for them, they come later.
       lagging_ = true;
@@ -203,14 +207,18 @@ class V4l2Decoder final : public DecoderBackend {
     device_.queue(kCoded, index, {0}, 0);
     coded_buffers_[index].queued = true;
     bool ended = false;
-    wait_until([&] { return collect(stream, sink, &ended) && ended; }, kInputTimeout);
+    if (!poll_until([&] { return collect(stream, sink, &ended) && ended; }, kInputTimeout,
+                    "v4l2 decoder: ending the stream")) {
+      // Frames it still held would be lost without a word.
+      throw_timeout("v4l2 decoder: ending the stream", kInputTimeout);
+    }
   }
 
  private:
   // A free input buffer, waiting (and handing out finished frames) until one comes back.
   std::uint32_t free_coded_buffer(cudaStream_t stream, const FrameSink& sink) {
     std::uint32_t index = 0;
-    const bool found = wait_until(
+    const bool found = poll_until(
         [&] {
           V4l2Device::Dequeued done;
           while (device_.dequeue(kCoded, 1, done)) {
@@ -222,15 +230,15 @@ class V4l2Decoder final : public DecoderBackend {
           }
           return false;
         },
-        kInputTimeout);
+        kInputTimeout, "v4l2 decoder: waiting for an input buffer");
     if (!found) {
-      throw std::runtime_error("v4l2 decoder: no input buffer came back within 2 s");
+      throw_timeout("v4l2 decoder: waiting for an input buffer", kInputTimeout);
     }
     return index;
   }
 
   // Handles a pending resolution change and hands every finished frame to `sink`. Returns true so
-  // that it can serve as a wait_until() condition together with its flags.
+  // that it can serve as a poll_until() condition together with its flags.
   bool collect(cudaStream_t stream, const FrameSink& sink, bool* ended = nullptr) {
     v4l2_event event{};
     while (device_.ioctl(VIDIOC_DQEVENT, &event) == 0) {
@@ -316,7 +324,7 @@ class V4l2Decoder final : public DecoderBackend {
     };
     sink(frame, id);
     // The next frame is converted into the same memory.
-    check_cuda(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
+    sync_stream(stream, "v4l2 decoder: the sink's work on a frame");
   }
 
   // The pitch-linear NV12 image VIC writes into, (re)made for a new size or format.
