@@ -260,6 +260,7 @@ void VideoDecoderOp::setup(holoscan::OperatorSpec& spec) {
               image_bytes(config_.output_format, config_.max_width, config_.max_height)),
           .storage = holoscan::TensorOutputStorage::kRuntimePool,
       })
+      .produces_field(holoscan::schema::ImageFields::encoding, {encoding_of(config_.output_format)})
       .payload_options(holoscan::PayloadOptions{
           .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
       })

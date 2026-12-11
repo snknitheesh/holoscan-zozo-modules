@@ -54,6 +54,7 @@ void TestSourceOp::setup(holoscan::OperatorSpec& spec) {
           .bounds = holoscan::tensor_bounds(bytes),
           .storage = holoscan::TensorOutputStorage::kRuntimePool,
       })
+      .produces_field(holoscan::schema::ImageFields::encoding, {holoscan::schema::ImageEncoding_RGB8})
       .payload_options(holoscan::PayloadOptions{
           .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
       });

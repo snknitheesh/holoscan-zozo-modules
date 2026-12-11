@@ -65,6 +65,8 @@ class FrameSourceOp final : public holoscan::Operator<> {
             .bounds = holoscan::tensor_bounds(std::uint64_t{kWidth} * kHeight * 3U),
             .storage = holoscan::TensorOutputStorage::kRuntimePool,
         })
+        .produces_field(holoscan::schema::ImageFields::encoding,
+                        {holoscan::schema::ImageEncoding_RGB8})
         .payload_options(holoscan::PayloadOptions{
             .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
         });
@@ -120,7 +122,12 @@ struct Result {
 class CheckOp final : public holoscan::Operator<> {
  public:
   explicit CheckOp(std::shared_ptr<Result> result) : result_(std::move(result)) {}
-  void setup(holoscan::OperatorSpec& spec) override { spec.input(image, "image"); }
+  void setup(holoscan::OperatorSpec& spec) override {
+    // Proved at compile from the decoder's declared output encoding.
+    spec.input(image, "image")
+        .expects_field(holoscan::schema::ImageFields::encoding,
+                       {holoscan::schema::ImageEncoding_RGB8});
+  }
   [[nodiscard]] holoscan::expected<void, holoscan::Error> compute(
       holoscan::ExecutionContext& context) override {
     auto sample = image.receive();
