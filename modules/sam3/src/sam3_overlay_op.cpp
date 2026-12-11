@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include <holoscan/core/errors.hpp>
 #include <holoscan/core/payload_options.hpp>
 #include <holoscan/core/tensor_contract.hpp>
 #include <holoscan/core/tensor_output_loan.hpp>
@@ -87,13 +88,34 @@ Sam3OverlayOp::Sam3OverlayOp(Sam3OverlayConfig config) : config_(std::move(confi
   }
 }
 
-Sam3OverlayOp::~Sam3OverlayOp() {
+Sam3OverlayOp::~Sam3OverlayOp() { release_host(); }
+
+void Sam3OverlayOp::release_host() noexcept {
   if (host_ != nullptr) {
     cudaFreeHost(host_);
+    host_ = nullptr;
   }
 }
 
-void Sam3OverlayOp::start() { logged_drop_ = false; }
+// The pinned buffer is allocated here rather than at the first image, whose
+// compute() would otherwise wait for the allocation.
+void Sam3OverlayOp::start() {
+  logged_drop_ = false;
+  release_host();
+  void* pinned = nullptr;
+  if (const cudaError_t status =
+          cudaMallocHost(&pinned, sizeof(std::int32_t) +
+                                      static_cast<std::size_t>(config_.max_instances) * 6U * 4U);
+      status != cudaSuccess) {
+    throw holoscan::RuntimeError{
+        holoscan::ErrorCode::kFailure,
+        std::string("Sam3OverlayOp: cudaMallocHost: ") + cudaGetErrorString(status)};
+  }
+  host_ = static_cast<std::byte*>(pinned);
+}
+
+// compute() waits for its copies, so no GPU work uses the buffer here.
+void Sam3OverlayOp::stop() { release_host(); }
 
 void Sam3OverlayOp::setup(holoscan::OperatorSpec& spec) {
   // Two slots per input: one image's instances in compute() while the next
@@ -228,13 +250,8 @@ holoscan::expected<void, holoscan::Error> Sam3OverlayOp::compute(
   // The count, scores, boxes and prompt ids to pinned host memory on the
   // stream, and one wait for all four.
   if (host_ == nullptr) {
-    void* pinned = nullptr;
-    if (const cudaError_t status = cudaMallocHost(
-            &pinned, sizeof(std::int32_t) + static_cast<std::size_t>(capacity) * 6U * 4U);
-        status != cudaSuccess) {
-      return holoscan::make_unexpected(cuda_failure("cudaMallocHost", status));
-    }
-    host_ = static_cast<std::byte*>(pinned);
+    return holoscan::make_unexpected(
+        holoscan::Error{holoscan::ErrorCode::kFailure, "Sam3OverlayOp: not started"});
   }
   auto* counted = reinterpret_cast<std::int32_t*>(host_);
   auto* scores_host = reinterpret_cast<float*>(counted + 1);
@@ -243,16 +260,23 @@ holoscan::expected<void, holoscan::Error> Sam3OverlayOp::compute(
   const std::array<std::int64_t, 1> one{1};
   const std::array<std::int64_t, 2> box_shape{capacity, 4};
   const std::array<std::int64_t, 1> row_shape{capacity};
-  for (auto fetched : {fetch_async(count_sample->data, one, stream, counted),
-                       fetch_async(scores_sample->data, row_shape, stream, scores_host),
-                       fetch_async(boxes_sample->data, box_shape, stream, boxes_host),
-                       fetch_async(prompt_ids_sample->data, row_shape, stream, prompt_ids_host)}) {
-    if (!fetched) {
-      return fetched;
+  Result fetched_all;
+  for (auto fetched :
+       {fetch_async(count_sample->data, one, stream, counted),
+        fetch_async(scores_sample->data, row_shape, stream, scores_host),
+        fetch_async(boxes_sample->data, box_shape, stream, boxes_host),
+        fetch_async(prompt_ids_sample->data, row_shape, stream, prompt_ids_host)}) {
+    if (!fetched && fetched_all) {
+      fetched_all = std::move(fetched);
     }
   }
+  // Also after a refused input: the copies already queued are done before
+  // stop() frees their destination.
   if (const cudaError_t status = cudaStreamSynchronize(stream); status != cudaSuccess) {
     return holoscan::make_unexpected(cuda_failure("cudaStreamSynchronize", status));
+  }
+  if (!fetched_all) {
+    return fetched_all;
   }
   const std::int32_t n = *counted;
   if (n < 0 || n > capacity) {

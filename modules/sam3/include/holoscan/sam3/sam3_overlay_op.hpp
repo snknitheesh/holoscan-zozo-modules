@@ -73,6 +73,7 @@ class Sam3OverlayOp final : public holoscan::Operator<> {
   void setup(holoscan::OperatorSpec& spec) override;
   [[nodiscard]] holoscan::Contract contract() const override;
   void start() override;
+  void stop() override;
   [[nodiscard]] holoscan::expected<void, holoscan::Error> compute(
       holoscan::ExecutionContext& context) override;
 
@@ -95,8 +96,10 @@ class Sam3OverlayOp final : public holoscan::Operator<> {
   Sam3OverlayConfig config_;
   // Pinned host memory the count, scores, boxes and prompt ids are copied to:
   // int32 count, then max_instances floats, 4 x max_instances floats and
-  // max_instances int32s. Allocated at the first image.
+  // max_instances int32s. Allocated in start(), freed in stop().
   std::byte* host_{};
+
+  void release_host() noexcept;
   bool logged_drop_{};
 };
 
