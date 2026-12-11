@@ -381,6 +381,42 @@ void check_reordered(Codec codec, Backend backend) {
   }
 }
 
+// A stream that needs more decode surfaces than the one before it, at the same size and without
+// a flush between them: NVENC's low-latency stream (one reference frame), then the B-frame stream
+// (more). The decoder makes room for the second, and decodes both.
+void check_more_surfaces(Codec codec, Backend backend) {
+  constexpr std::uint32_t kFirst = 5;
+  EncoderSettings settings = settings_for(codec, backend);
+  settings.rate_control = RateControl::kConstQp;
+  settings.qp = 22;
+  VideoEncoder encoder(settings);
+  const auto first = encode_video(encoder, test::kReorderedWidth, test::kReorderedHeight, kFirst,
+                                  0, -100);
+  Stream stream;
+  VideoDecoder decoder(codec, backend, false);
+  std::vector<HostFrame> frames;
+  const auto keep = [&](std::vector<DecodedFrame> decoded) {
+    for (auto& frame :
+         to_host(decoded, test::kReorderedWidth, test::kReorderedHeight, stream.stream)) {
+      frames.push_back(std::move(frame));
+    }
+  };
+  for (const EncodedFrame& unit : first) keep(decoder.decode(unit.data, unit.pts, stream.stream));
+  for (const test::ReorderedUnit& unit : test::load_reordered_stream(codec)) {
+    keep(decoder.decode(unit.data, unit.display_index, stream.stream));
+  }
+  keep(decoder.flush(stream.stream));
+  VERIFY_MSG(frames.size() == kFirst + test::kReorderedFrames,
+             std::to_string(frames.size()) + " frames decoded");
+  for (std::size_t i = kFirst; i < frames.size(); ++i) {
+    const auto index = static_cast<std::uint32_t>(i - kFirst);
+    VERIFY_MSG(frames[i].pts == static_cast<std::int64_t>(index),
+               "frame " + std::to_string(i) + " pts " + std::to_string(frames[i].pts));
+    const double own = frame_psnr(frames[i], index);
+    VERIFY_MSG(own > 34.0, "frame " + std::to_string(i) + ": PSNR " + std::to_string(own));
+  }
+}
+
 // Frames handed to a sink, in the decoder's own memory, are the frames the copies are; an
 // exception from the sink comes out of decode() unchanged. end_stream() starts a new stream.
 void check_sink_and_end_stream(Codec codec, Backend backend) {
@@ -485,6 +521,8 @@ int main() {
                        [=] { check_stream_edges(codec, backend); }});
       cases.push_back({name + ": B-frames from another encoder, reordering decoder",
                        [=] { check_reordered(codec, backend); }});
+      cases.push_back({name + ": a stream needing more decode surfaces",
+                       [=] { check_more_surfaces(codec, backend); }});
       cases.push_back({name + ": frames to a sink, end of stream",
                        [=] { check_sink_and_end_stream(codec, backend); }});
     }

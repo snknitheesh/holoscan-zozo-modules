@@ -132,8 +132,10 @@ class NvcodecDecoder final : public DecoderBackend {
     const int display_height = format.display_area.bottom - format.display_area.top;
     if (decoder_ != nullptr && format.coded_width == coded_width_ &&
         format.coded_height == coded_height_ && display_width == width_ &&
-        display_height == height_) {
-      return static_cast<int>(surfaces);
+        display_height == height_ && surfaces <= surfaces_) {
+      // The decoder has the surfaces: the parser cycles all of them. One that needs more is
+      // made again below.
+      return static_cast<int>(surfaces_);
     }
     CUVIDDECODECAPS caps{};
     caps.eCodecType = format.codec;
@@ -186,6 +188,7 @@ class NvcodecDecoder final : public DecoderBackend {
     coded_height_ = format.coded_height;
     width_ = display_width;
     height_ = display_height;
+    surfaces_ = surfaces;
     return static_cast<int>(surfaces);
   }
 
@@ -294,6 +297,8 @@ class NvcodecDecoder final : public DecoderBackend {
   unsigned coded_height_{};
   int width_{};
   int height_{};
+  // The decode surfaces the decoder was made with.
+  unsigned surfaces_{};
   // The id of the access unit being parsed, and of the one each decode surface was decoded from.
   std::uint64_t parsing_{};
   std::map<int, std::uint64_t> surface_ids_;
