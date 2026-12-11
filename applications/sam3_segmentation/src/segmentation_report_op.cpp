@@ -465,7 +465,9 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
           << boxes_host[4 * k] << ' ' << boxes_host[4 * k + 1] << ' ' << boxes_host[4 * k + 2]
           << ' ' << boxes_host[4 * k + 3] << ']' << std::setprecision(2);
     }
-    std::cout << out.str() << '\n' << std::flush;
+    // One write per line, so that the prompt reader's lines do not split it.
+    out << '\n';
+    std::cout << out.str() << std::flush;
   }
 
   if (!config_.image_dir.empty()) {
