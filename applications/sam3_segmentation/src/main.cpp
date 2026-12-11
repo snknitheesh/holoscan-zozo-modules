@@ -812,9 +812,9 @@ int execute(const Options& opts, SignalDomain& signals) {
           .width = width, .height = height, .format = viz::ImageFormat::kR8G8B8A8Unorm};
     }
     // Draw when the instances arrive, over the newest image, which is theirs.
-    auto visualizer =
-        graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                 viz::FrameTrigger{viz::LayerTrigger{1}}, max_input_age);
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{1}, .max_input_age = max_input_age});
     auto overlay = graph.op<s3::Sam3OverlayOp>(
         "overlay", s3::Sam3OverlayConfig{.max_width = segmenter.max_width,
                                          .max_height = segmenter.max_height,
