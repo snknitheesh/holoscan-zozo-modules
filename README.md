@@ -146,7 +146,8 @@ of the minor release it was built against, such as `holoscan-core-cuda-13 (>= 5.
 because a module's library builds the SDK's inline types into its code and their layout may change
 from one SDK minor release to the next. APT therefore needs NVIDIA's CUDA repository, and what the
 module's README lists (the AprilTag module's VPI backend needs NVIDIA's Jetson repository for
-`libnvvpi4`):
+`libnvvpi4`). A module that depends on another module of this repository needs that module's package
+too, from its own release, in the same `apt install`; the release notes list them all:
 
 ```bash
 release=https://github.com/snknitheesh/holoscan-zozo-modules/releases/download/apriltag-v1.0.0
@@ -175,7 +176,8 @@ cmake -S my_app -B build/my_app -DCMAKE_PREFIX_PATH="$PWD/install"
 
 Fetch the repository at a pinned commit, and enable what you use before making it available:
 `OP_<operator>` builds the module that has that operator, `MODULE_holoscan_<name>` all of a
-module (`-` in the name becomes `_`). Nothing else is built:
+module (`-` in the name becomes `_`). The modules of this repository that it depends on are built
+with it, whole (`OP_DepthToPointCloudOp` also builds `holoscan-messages`); nothing else is:
 
 ```cmake
 find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core)
@@ -202,8 +204,8 @@ use `add_subdirectory(/path/to/holoscan-zozo-modules holoscan-zozo-modules)` in 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `BUILD_ALL` | `ON` when the repository is the top-level project, else `OFF` (or the including project's `BUILD_ALL`) | Enables every module |
-| `MODULE_holoscan_<name>` | `BUILD_ALL` | Enables the module, all of its operators |
-| `OP_<operator>` | `OFF` | Enables the module that has the operator; one for each entry of `operator_names` in a module's `metadata.json` |
+| `MODULE_holoscan_<name>` | `BUILD_ALL` | Enables the module, all of its operators, and the modules it depends on |
+| `OP_<operator>` | `OFF` | Enables the module that has the operator, and the modules it depends on; one for each entry of `operator_names` in a module's `metadata.json` |
 
 ### C. Declare it in a Holoscan CLI project
 

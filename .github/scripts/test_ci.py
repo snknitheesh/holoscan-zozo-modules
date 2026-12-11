@@ -4,6 +4,7 @@
 collections. No SDK needed."""
 
 import contextlib
+import io
 import json
 import os
 import shutil
@@ -631,9 +632,11 @@ class RootCMakeTest(_Tree):
         super().setUp()
         shutil.copy(Path(ci.ROOT) / "CMakeLists.txt", self.root / "CMakeLists.txt")
 
-    def stub(self, name, deps=()):
+    def stub(self, name, deps=(), operators=()):
         target = name.replace("-", "_")
         metadata = {"module": {"name": f"holoscan-{name}", "dependencies": _entries(deps)}}
+        if operators:
+            metadata["module"]["operator_names"] = list(operators)
         write(self.root / "modules" / name / "metadata.json", json.dumps(metadata))
         write(
             self.root / "modules" / name / "CMakeLists.txt",
@@ -643,9 +646,10 @@ class RootCMakeTest(_Tree):
             f'message(STATUS "added {name}")\n',
         )
 
-    def configure(self):
+    def configure(self, *options):
+        shutil.rmtree(self.root / "build", ignore_errors=True)
         result = subprocess.run(
-            ["cmake", "-S", str(self.root), "-B", str(self.root / "build")],
+            ["cmake", "-S", str(self.root), "-B", str(self.root / "build"), *options],
             check=False,
             capture_output=True,
             text=True,
@@ -674,6 +678,59 @@ class RootCMakeTest(_Tree):
         code, _, stderr = self.configure()
         self.assertNotEqual(code, 0)
         self.assertIn("names 'missing', which is not a module", " ".join(stderr.split()))
+
+    def dependent_tree(self):
+        # top -> mid -> base, each with an operator; other stands alone.
+        self.stub("base", operators=("BaseOp",))
+        self.stub("mid", ("base",), ("MidOp",))
+        self.stub("top", ("mid",), ("TopOp", "TopOverlayOp"))
+        self.stub("other", operators=("OtherOp",))
+
+    def test_one_module_enables_what_it_depends_on(self):
+        self.dependent_tree()
+        for switch in ("-DMODULE_holoscan_top=ON", "-DOP_TopOverlayOp=ON"):
+            with self.subTest(switch=switch):
+                code, added, stderr = self.configure("-DBUILD_ALL=OFF", switch)
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(added, ["base", "mid", "top"])
+
+    def test_a_dependency_is_not_enabled_for_what_does_not_need_it(self):
+        self.dependent_tree()
+        code, added, stderr = self.configure("-DBUILD_ALL=OFF", "-DOP_BaseOp=ON")
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(added, ["base"])
+        code, added, stderr = self.configure("-DBUILD_ALL=OFF")
+        self.assertEqual((code, added), (0, []), stderr)
+
+    def test_root_check_configures_each_module_alone(self):
+        self.dependent_tree()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(ci.root_build(self.root, self.root / "build-ci"), 0)
+        text = output.getvalue()
+        for switch in ("MODULE_holoscan_top", "OP_TopOp", "MODULE_holoscan_other", "OP_BaseOp"):
+            self.assertIn(f"-D{switch}=ON", text)
+        self.assertNotIn("OP_TopOverlayOp", text)  # One operator per module.
+        self.assertIn("module top (OP_TopOp)", text)
+
+    def test_root_check_fails_when_a_dependency_is_not_added(self):
+        self.dependent_tree()
+        # A root that adds the module asked for, but not what it depends on.
+        write(
+            self.root / "CMakeLists.txt",
+            "cmake_minimum_required(VERSION 3.20)\nproject(root LANGUAGES NONE)\n"
+            'message(STATUS "holoscan-zozo-modules: adding holoscan-top (operators: TopOp)")\n',
+        )
+        selection = '{"everything": false, "modules": ["top", "other"], "applications": []}'
+        with (
+            contextlib.redirect_stdout(io.StringIO()) as output,
+            self.assertRaisesRegex(ci.CiError, "4 of 4 failed") as caught,
+        ):
+            ci.root_build(self.root, self.root / "build-ci", selection)
+        # Every configure ran, and each failure says what went wrong.
+        self.assertIn("did not add holoscan-base, holoscan-mid", output.getvalue())
+        self.assertIn("also added holoscan-top", output.getvalue())
+        self.assertIn("module other (OP_OtherOp)", str(caught.exception))
 
 
 class SdkTest(unittest.TestCase):
@@ -772,6 +829,94 @@ class SdkTest(unittest.TestCase):
         selection = '{"everything": true, "nightly": true, "modules": [], "applications": []}'
         ci.sdk(self.root, self.root / "build", "x86_64", selection)
         self.assertEqual(os.environ["HOLOSCAN_CI_NIGHTLY"], "1")
+
+    def failing_build(self, *failing):
+        """Make the faked build of these sources fail."""
+
+        def build(source, build, options, no_tests):
+            self._build(source, build, options, no_tests)
+            if Path(source).name in failing:
+                raise ci.CiError(f"{Path(source).name} failed")
+
+        return mock.patch.object(ci, "cmake_build_and_test", build)
+
+    def keep_going_tree(self):
+        module(self.root, "base")
+        module(self.root, "top", ("base",))
+        module(self.root, "other")
+        for name in ("base", "top", "other"):
+            write(self.root / "modules" / name / "tests" / "installed_consumer" / "CMakeLists.txt")
+        application(self.root, "top_demo", CI_MODE, ("top",))
+        application(self.root, "other_demo", CI_MODE, ("other",))
+
+    def test_first_failure_ends_the_run_by_default(self):
+        self.keep_going_tree()
+        with self.failing_build("base"), self.assertRaisesRegex(ci.CiError, "base failed"):
+            ci.sdk(self.root, self.root / "build", "x86_64")
+        self.assertEqual([name for name, _ in self.builds], ["base"])
+
+    def test_keep_going_skips_only_what_depends_on_the_failure(self):
+        self.keep_going_tree()
+        output = io.StringIO()
+        with (
+            self.failing_build("base"),
+            contextlib.redirect_stdout(output),
+            self.assertRaisesRegex(ci.CiError, r"1 of 5 failed, 2 skipped for them: module base"),
+        ):
+            ci.sdk(self.root, self.root / "build", "x86_64", keep_going=True)
+        # other, its consumer and its demo still ran; top and top_demo did not.
+        self.assertEqual(
+            [name for name, _ in self.builds],
+            ["base", "other", "installed_consumer", "other_demo"],
+        )
+        summary = output.getvalue().split("=== Summary", 1)[1]
+        for label, outcome in (
+            ("module base", "FAILED"),
+            ("module other", "passed"),
+            ("module top", "skipped"),
+            ("application other_demo", "passed"),
+            ("application top_demo", "skipped"),
+        ):
+            self.assertRegex(summary, rf"{label} +{outcome}")
+
+    def test_keep_going_records_a_failed_demo_and_goes_on(self):
+        self.keep_going_tree()
+        with (
+            self.failing_build("other_demo"),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(ci.CiError, r"1 of 5 failed: application other_demo$"),
+        ):
+            ci.sdk(self.root, self.root / "build", "x86_64", keep_going=True)
+        self.assertIn("top_demo", [name for name, _ in self.builds])
+
+    def test_nightly_keeps_going(self):
+        self.keep_going_tree()
+        selection = '{"everything": true, "nightly": true, "modules": [], "applications": []}'
+        with (
+            self.failing_build("base"),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(ci.CiError, "1 of 5 failed"),
+        ):
+            ci.sdk(self.root, self.root / "build", "x86_64", selection)
+        self.assertIn("other_demo", [name for name, _ in self.builds])
+
+    def test_host_keeps_going(self):
+        for name in ("alpha", "beta"):
+            module(self.root, name)
+            write(self.root / "modules" / name / "tests" / "host" / "CMakeLists.txt")
+
+        def build(source, build, options, no_tests):
+            self.builds.append(Path(build).name)
+            if Path(build).name == "alpha":
+                raise ci.CiError("alpha failed")
+
+        with (
+            mock.patch.object(ci, "cmake_build_and_test", build),
+            contextlib.redirect_stdout(io.StringIO()),
+            self.assertRaisesRegex(ci.CiError, "1 of 2 failed: module alpha"),
+        ):
+            ci.host(self.root, self.root / "build", keep_going=True)
+        self.assertEqual(self.builds, ["alpha", "beta"])
 
     def test_host_runs_only_the_selected_suites(self):
         for name in ("alpha", "beta"):

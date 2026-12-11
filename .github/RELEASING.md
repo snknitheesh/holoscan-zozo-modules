@@ -6,7 +6,7 @@ Each module is released on its own, as a GitHub Release with its Debian packages
 
 | Job | Runs on | What it does |
 | --- | --- | --- |
-| `Package amd64` | Self-hosted x86_64 runner (`self-hosted, linux, x64, gpu`) | Builds the module's `.deb` in the CI image, then installs it with APT in a fresh CI container and builds and runs the module's `tests/installed_consumer/` against it |
+| `Package amd64` | Self-hosted x86_64 runner (`self-hosted, linux, x64, gpu`) | Checks that the modules it depends on are released, builds the module's `.deb` in the CI image, then installs it with APT, with their released packages, in a fresh CI container and builds and runs the module's `tests/installed_consumer/` against it |
 | `Package arm64` | Self-hosted Jetson Thor (`self-hosted, linux, arm64, jetson, thor`) | The same, natively on arm64 |
 | `Publish` | GitHub-hosted `ubuntu-24.04` | Creates the GitHub Release for the tag, or updates it, with both packages and `SHA256SUMS` |
 
@@ -19,6 +19,13 @@ https://github.com/snknitheesh/holoscan-zozo-modules/releases/download/apriltag-
 ```
 
 ## Cut a release
+
+A module that depends on other modules of this repository (its `module.dependencies`, such as
+`messages` for `point-cloud`) is released after them: its package depends on theirs, so their
+releases must exist, at the versions they have in the commit you tag. `release.py tag` refuses
+the tag otherwise, and says which modules to release first, in which order. Release `messages`
+before any module that uses it. `python3 .github/scripts/ci.py list` shows every module's
+dependencies.
 
 1. In a pull request, set the new version in the module's `metadata.json` (`module.version`), in
    its `CMakeLists.txt` (`project(... VERSION ...)`), and in `binary_packages.install_commands`,
@@ -51,16 +58,23 @@ packaging (`pkg/holoscan-<name>/`). Before it builds anything, the tag must:
 - have the form `<name>-v<major>.<minor>.<patch>`, without a pre-release or build suffix;
 - name a folder `modules/<name>/` whose `metadata.json` has `module.name` `holoscan-<name>` and
   `module.version` equal to the tag's version;
-- be on `main`, so that only reviewed code is released.
+- be on `main`, so that only reviewed code is released;
+- for every module of this repository the module depends on, directly or not, find its release,
+  `<dependency>-v<its module.version at this commit>`, with packages for both architectures in its
+  `SHA256SUMS`.
 
-It then configures the module with `-DPKG_holoscan_<name>=ON` (`-` becomes `_`), which builds for
-every major GPU architecture, runs CPack with the configuration that writes, and checks that the
-package is `holoscan-<name>_<version>_<arch>.deb` with that package name, version (the CMake
-project's) and architecture. In a second, fresh container, as root, it installs the package with
-`apt-get install` (which also installs its dependencies from the image's NVIDIA repositories,
-among them the packages of the SDK minor release it was built against, such as
-`holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`), and builds and runs `tests/installed_consumer/` against `/usr`
-alone. Any failure fails the job, and nothing is published.
+It then builds and installs those modules from the same commit, in dependency order, into a prefix
+of the build tree, and configures the module against them (`CMAKE_PREFIX_PATH`) with
+`-DPKG_holoscan_<name>=ON` (`-` becomes `_`), which builds for every major GPU architecture. It runs
+CPack with the configuration that writes, and checks that the package is
+`holoscan-<name>_<version>_<arch>.deb` with that package name, version (the CMake project's) and
+architecture. In a second, fresh container, as root, it downloads the dependencies' packages from
+their releases, checks them against their `SHA256SUMS`, installs them and the module's package in
+one `apt-get install` (which also installs their other dependencies from the image's NVIDIA
+repositories, among them the packages of the SDK minor release it was built against, such as
+`holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`), and builds and runs `tests/installed_consumer/`
+against `/usr` alone. Any failure fails the job, and nothing is published. The release notes list
+the dependencies' packages with the module's, in one install command.
 
 To run the same steps on a machine with the CI image (`holoscan-modules-ci:local`) and a GPU:
 
@@ -73,8 +87,14 @@ docker run --rm --init --gpus all -v "$PWD:$PWD:ro" -w "$PWD" holoscan-modules-c
   --deb build-release/dist/holoscan-apriltag_1.0.0_amd64.deb
 ```
 
+For a module with dependencies, `consume` downloads their released packages. To try it before they
+are released, package each dependency the same way into one folder and pass it with
+`--dependency-debs build-release/dist`.
+
 ## If a release fails
 
+- **A dependency has no release**: `Check the tag` names it. Release it (and what it depends on)
+  first, then push this module's tag again as below.
 - **The run failed** (a test, the network): fix the cause on `main` if it is in the code, then
   delete the tag and push it again on the fixed commit:
 

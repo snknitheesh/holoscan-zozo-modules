@@ -3,9 +3,11 @@
 
 # Releases one module's Debian packages. Pushing a tag <module>-v<major>.<minor>.<patch>
 # (apriltag-v1.0.0) on a commit of main:
-#   Package amd64  Self-hosted x86_64 runner: builds the module's .deb in the CI image,
-#                  with its pkg/ configuration, then installs it with apt in a fresh CI
-#                  container and builds and runs its tests/installed_consumer/ against it.
+#   Package amd64  Self-hosted x86_64 runner: checks that the modules it depends on are
+#                  released, builds the module's .deb in the CI image against them (built
+#                  from the same commit), with its pkg/ configuration, then installs it
+#                  with apt, with their released .debs, in a fresh CI container and builds
+#                  and runs its tests/installed_consumer/ against it.
 #   Package arm64  The same, natively, on the self-hosted Jetson Thor.
 #   Publish        GitHub-hosted: creates the GitHub Release for the tag, or updates it,
 #                  with both .debs and their SHA-256 sums (SHA256SUMS).
@@ -51,6 +53,7 @@ jobs:
       module: ${{ steps.tag.outputs.module }}
       version: ${{ steps.tag.outputs.version }}
       package: ${{ steps.tag.outputs.package }}
+      dependencies: ${{ steps.tag.outputs.dependencies }}
     env:
       CI_IMAGE: holoscan-modules-ci:local
       CI_JOB_KEY: release-${{ matrix.arch }}
@@ -165,6 +168,8 @@ jobs:
           TAG: ${{ github.ref_name }}
           PACKAGE: ${{ needs.package.outputs.package }}
           VERSION: ${{ needs.package.outputs.version }}
+          # <tag>/<package>_<version> of each module it depends on, in install order.
+          DEPENDENCIES: ${{ needs.package.outputs.dependencies }}
         working-directory: dist
         run: |
           debs=("${PACKAGE}_${VERSION}_amd64.deb" "${PACKAGE}_${VERSION}_arm64.deb")
@@ -173,13 +178,25 @@ jobs:
           done
           sha256sum -- "${debs[@]}" > SHA256SUMS
           cat SHA256SUMS
-          url="https://github.com/$GH_REPO/releases/download/$TAG"
+          releases="https://github.com/$GH_REPO/releases/download"
+          arch="\$(dpkg --print-architecture)"  # Literally, for the reader to run.
+          read -r -a dependencies <<< "$DEPENDENCIES"
           {
             echo "Debian packages of \`$PACKAGE\` $VERSION for Holoscan SDK 5.1 with CUDA 13, for x86_64 (\`amd64\`) and Jetson Thor and Jetson Orin with JetPack 7.2 (\`arm64\`)."
             echo
+            if [ "${#dependencies[@]}" -gt 0 ]; then
+              echo "It needs the packages of the modules it depends on, from their own releases; install them together:"
+              echo
+            fi
             echo '```bash'
-            echo "curl -fLO $url/${PACKAGE}_${VERSION}_\$(dpkg --print-architecture).deb"
-            echo "sudo apt install ./${PACKAGE}_${VERSION}_\$(dpkg --print-architecture).deb"
+            files=()
+            for dependency in "${dependencies[@]}"; do
+              echo "curl -fLO $releases/${dependency%%/*}/${dependency#*/}_$arch.deb"
+              files+=("./${dependency#*/}_$arch.deb")
+            done
+            echo "curl -fLO $releases/$TAG/${PACKAGE}_${VERSION}_$arch.deb"
+            files+=("./${PACKAGE}_${VERSION}_$arch.deb")
+            echo "sudo apt install ${files[*]}"
             echo '```'
             echo
             echo "It depends on the packages of Holoscan SDK 5.1, the minor release it was built against, from NVIDIA's CUDA repository. SHA-256 (also in \`SHA256SUMS\`):"

@@ -10,21 +10,20 @@
          runner's user; with --root, as root (to install a package) with the
          workspace mounted read-only, so that it leaves no root-owned files there.
   sweep  Remove every container with the CI label (a runner runs one job at a time,
-         so any of them is left over), every stopped container made from this
-         repository's image or its build steps (a failed legacy build leaves those),
-         this repository's untagged and per-run images, and trim the daemon's BuildKit
-         cache when the disk runs low.
+         so any of them is left over), this repository's untagged and per-run images,
+         and trim the daemon's BuildKit cache when the disk runs low.
 
-Only containers with the CI label, stopped containers and images with this
-repository's org.opencontainers.image.source label are ever removed: a running
-container from the image without the CI label is someone's, and is left alone. The
-runner job hook, .github/runner/job-hook.sh, removes the same containers, for when a
-job dies before its own cleanup runs.
+Only containers with the CI label, and images with this repository's
+org.opencontainers.image.source label, are ever removed: a container from the image
+without the CI label, running or stopped, is someone's, and is left alone. The runner
+job hook, .github/runner/job-hook.sh, removes the same containers, for when a job dies
+before its own cleanup runs.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shlex
@@ -74,18 +73,11 @@ def stale_targets(tags: list[str], image: str) -> list[str]:
 
 
 def remove_containers() -> None:
-    def listed(*filters: str) -> list[str]:
-        args = [arg for value in filters for arg in ("--filter", value)]
-        return docker("ps", "--all", "--quiet", *args, check=True).stdout.split()
-
-    ids = listed(f"label={LABEL}")
-    # Several status filters match any of them.
-    stopped = listed(f"label={SOURCE_LABEL}", "status=created", "status=exited", "status=dead")
-    ids = list(dict.fromkeys(ids + stopped))
+    ids = docker("ps", "--all", "--quiet", "--filter", f"label={LABEL}", check=True).stdout.split()
     if not ids:
-        log("No CI or build containers left over.")
+        log("No CI containers left over.")
         return
-    log(f"Removing left-over CI or build container(s): {' '.join(ids)}")
+    log(f"Removing left-over CI container(s): {' '.join(ids)}")
     docker("rm", "--force", *ids, check=True)
 
 
@@ -191,8 +183,16 @@ def run(args: argparse.Namespace) -> int:
         subprocess.run(["docker", "rm", "--force", name], check=False, capture_output=True)
 
     def on_signal(number: int, _frame) -> None:
+        # The handler may run in the middle of a write to sys.stdout, which it must not
+        # use then: Python raises "reentrant call", and the handler would stop there.
+        # It says what it does with one unbuffered write to the stderr descriptor.
+        if not received:
+            what = signal.Signals(number).name
+            message = f"\nci_container.py: {what}, removing container {name}\n"
+            with contextlib.suppress(OSError):
+                os.write(sys.stderr.fileno(), message.encode())
         received.append(number)
-        log(f"\nci_container.py: {signal.Signals(number).name}, removing container {name}")
+        # Now, not only once the main flow ends: it may be stuck writing the output.
         remove()
         for child in children:  # The docker CLI, whose container is gone now.
             child.kill()
@@ -200,16 +200,22 @@ def run(args: argparse.Namespace) -> int:
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, on_signal)
     log(f"+ {shlex.join(command)}")
+    status = 0
     try:
         with open(args.log, "wb") as log_file:
-            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            children.append(process)
-            assert process.stdout is not None
-            for line in iter(process.stdout.readline, b""):
-                sys.stdout.buffer.write(line)
-                sys.stdout.buffer.flush()
-                log_file.write(line)
-            status = process.wait()
+            if not received:
+                process = subprocess.Popen(
+                    command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+                )
+                children.append(process)
+                if received:  # Signalled before the handler could see the CLI.
+                    process.kill()
+                assert process.stdout is not None
+                for line in iter(process.stdout.readline, b""):
+                    sys.stdout.buffer.write(line)
+                    sys.stdout.buffer.flush()
+                    log_file.write(line)
+                status = process.wait()
     finally:
         remove()
     if received:

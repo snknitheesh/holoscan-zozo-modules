@@ -6,7 +6,7 @@ requires (see [Repository settings](#repository-settings)):
 | Check | Runs on | What it does |
 | --- | --- | --- |
 | `Lint` | GitHub-hosted `ubuntu-24.04` | Selects what to test (see [What a run tests](#what-a-run-tests)); then [prek](https://prek.j178.dev) (the hooks in `.pre-commit-config.yaml`), actionlint, the CI driver's unit tests, and the selected modules' and demos' SDK-free tests (`tests/host/`) |
-| `x86 GPU` | Self-hosted, labels `self-hosted, linux, x64, gpu` | `ci.py sdk --platform x86_64` in the CI image |
+| `x86 GPU` | Self-hosted, labels `self-hosted, linux, x64, gpu` | `ci.py sdk --platform x86_64`, then `ci.py root`, in the CI image |
 | `Jetson Thor` | Self-hosted, labels `self-hosted, linux, arm64, jetson, thor` | `ci.py sdk --platform jetson` in the CI image |
 | `Jetson Orin` | Self-hosted, labels `self-hosted, linux, arm64, jetson, orin` | `ci.py sdk --platform jetson` in the CI image |
 | `CI result` | GitHub-hosted `ubuntu-24.04` | Always runs, after the others; fails unless every one of them succeeded |
@@ -14,7 +14,15 @@ requires (see [Repository settings](#repository-settings)):
 `ci.py sdk` builds each selected module, in dependency order, runs its full test suite, installs
 it, and builds and runs a consumer project against the installed package; then it builds each
 selected demo against the installed modules, runs its tests and runs its finite `ci` mode, which is
-stopped after `modes.ci.run.timeout` seconds (default 900). Any failure fails the job.
+stopped after `modes.ci.run.timeout` seconds (default 900). Any failure fails the job. A pull
+request's run stops at the first failure; the nightly run (and `ci.py sdk --keep-going`) goes on
+with every module and demo that does not depend on what failed, and ends with a table of what
+passed, failed and was skipped.
+
+`ci.py root` configures the repository root with each selected module enabled alone, by its
+`MODULE_holoscan_<name>` option and by its first `OP_<operator>`, as a consumer's `FetchContent`
+does, and checks that exactly that module and the modules it depends on are added. It only
+configures, so it runs on the x86 lane alone.
 
 ## What a run tests
 
@@ -73,8 +81,7 @@ container labeled `io.github.snknitheesh.holoscan-zozo-modules.ci` (plus `...ci.
 ID), started with `--rm` and `--init`. Each GPU job:
 
 1. removes every container with that label (`ci_container.py sweep`), since a runner runs one job
-   at a time, so any of them is left over; and every stopped container made from this
-   repository's image or one of its build steps, which a failed legacy build leaves behind;
+   at a time, so any of them is left over;
 2. builds the image;
 3. runs the tests with `exec ci_container.py run`, so the runner's cancel signals (SIGINT, then
    SIGTERM) reach it, and it removes the container with `docker rm -f` on any exit or signal;
@@ -85,10 +92,9 @@ ID), started with `--rm` and `--init`. Each GPU job:
 
 The job's `timeout-minutes` bounds a hung test. If the job dies before its own cleanup (a runner
 crash, a killed docker CLI), the runner's [job hook](#install-the-job-hook) removes the same
-containers before and after the next job. Neither ever touches a container without the CI label
-that is running (someone's container from the image) or that is not from this repository's image
-(no `org.opencontainers.image.source` label for it), nor an image without that label or with a
-tag of its own.
+containers before and after the next job. Neither ever touches a container without the CI label,
+running or stopped (someone's container from the image), nor an image without this repository's
+`org.opencontainers.image.source` label or with a tag of its own.
 
 [`workflows/container.yml`](workflows/container.yml) publishes that image; see
 [Publishing the image](#publishing-the-image). [`workflows/release.yml`](workflows/release.yml)
