@@ -355,7 +355,8 @@ holoscan --project-root modules/sam3 package holoscan-sam3 --language cpp --pkg-
 ```
 
 This builds for every major GPU architecture and writes `holoscan-sam3_1.0.0_<arch>.deb`. It
-installs to `/usr` and depends on `holoscan (>= 5.0.0)`. It holds no model.
+installs to `/usr` and depends on `holoscan-core-cuda-13`, `libholoscan-inference-dev-cuda-13` and,
+with the overlay, `libholoscan-visualization-dev-cuda-13` `(>= 5.1.0, << 5.2~)`. It holds no model.
 
 ## Accuracy
 
