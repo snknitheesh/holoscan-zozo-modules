@@ -247,6 +247,9 @@ sam3_app_test(sam3_app_rejects_encoding 2 "^error: --encoding" ${_stub} --encodi
 sam3_app_test(sam3_app_rejects_interactive_verify 2 "^error: --interactive changes"
   --model "${_junk}" --interactive true
 )
+sam3_app_test(sam3_app_rejects_verify_without_shape 2 "^error: --verify checks SAM 3"
+  --model "${_junk}" --prompts cup
+)
 sam3_app_test(sam3_app_rejects_still_with_files 2 "^error: --still, --realtime"
   ${_stub} --source files --images "${CMAKE_CURRENT_SOURCE_DIR}" --still true
 )

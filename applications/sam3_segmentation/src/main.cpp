@@ -565,6 +565,18 @@ void validate(Options& opts) {
         "--interactive changes the prompts: check the instances only with --model stub, or use "
         "--verify false");
   }
+  // SAM 3 is checked against the scene's true shapes, which only some prompts name: without
+  // one, nothing would be checked and the run would pass on no evidence.
+  if (opts.verify.value_or(false) && !is_stub(opts)) {
+    const std::vector<s3::Sam3Prompt> prompts = prompts_of(opts);
+    if (std::none_of(prompts.begin(), prompts.end(), [&](const s3::Sam3Prompt& prompt) {
+          return expected_shape(opts, prompt).has_value();
+        })) {
+      throw std::invalid_argument(
+          "--verify checks SAM 3 against the synthetic scene's shapes: give a prompt naming a "
+          "circle, a rectangle or a triangle, or --box-on, or use --verify false");
+    }
+  }
   if (!opts.image_dir.empty()) {
     std::error_code error;
     if (!std::filesystem::is_directory(opts.image_dir, error)) {
