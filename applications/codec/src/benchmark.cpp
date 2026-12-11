@@ -2,13 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The demo's --benchmark mode: encode and decode throughput of VideoEncoder and VideoDecoder at
-// 1920x1080 and 3840x2160, for each codec, on the backend `auto` picks: frames of the test video
-// already in device memory, encoded one after another as a low-latency stream, then the access
-// units decoded, after ten untimed frames that build and warm up the sessions. Each figure is
-// frames per second of the whole call: color conversion, the hardware, and the copies in and out.
-// Prints a table; exits 77 (skipped) when no backend can encode and decode here.
-//
-//   codec_benchmark [--frames N] [--bitrate-1080p BPS] [--bitrate-2160p BPS]
+// 1920x1080 and 3840x2160, for each codec, on the backends the demo's --backend chooses (by
+// default the first that works here): frames of the test video already in device memory, encoded
+// one after another as a low-latency stream, then the access units decoded, after ten untimed
+// frames that build and warm up the sessions. Each figure is frames per second of the whole call:
+// color conversion, the hardware, and the copies in and out.
+// Prints a table; exits 77 (skipped) when the chosen backends cannot encode and decode here.
 
 #include "benchmark.hpp"
 
@@ -54,7 +53,8 @@ struct Result {
   std::string backend;
 };
 
-Result measure(Codec codec, const Size& size, std::uint32_t frames) {
+Result measure(Codec codec, const Size& size, const BenchmarkOptions& options) {
+  const std::uint32_t frames = options.frames;
   namespace hc = holoscan::codec;
   cudaStream_t stream = nullptr;
   check(cudaStreamCreateWithFlags(&stream, cudaStreamNonBlocking), "cudaStreamCreate");
@@ -72,8 +72,9 @@ Result measure(Codec codec, const Size& size, std::uint32_t frames) {
   settings.codec = codec;
   settings.bitrate = size.bitrate;
   settings.gop = 30;
+  settings.backend = options.encoder_backend;
   hc::VideoEncoder encoder(settings);
-  hc::VideoDecoder decoder(codec);
+  hc::VideoDecoder decoder(codec, options.decoder_backend);
   Result result;
   result.backend = std::string(hc::backend_name(encoder.backend())) + " / " +
                    std::string(hc::backend_name(decoder.backend()));
@@ -117,29 +118,34 @@ Result measure(Codec codec, const Size& size, std::uint32_t frames) {
 
 }  // namespace
 
-int run_benchmark(std::uint32_t frames) {
+int run_benchmark(const BenchmarkOptions& options) {
   const std::vector<Size> sizes{{1920, 1080, 8'000'000}, {3840, 2160, 20'000'000}};
   int measured = 0;
   int failed = 0;
   std::printf("%-5s %-10s %-18s %12s %12s %10s\n", "codec", "size", "backend (enc/dec)",
               "encode fps", "decode fps", "Mbit/s");
   for (const Codec codec : {Codec::kH264, Codec::kH265}) {
-    const auto usable = [](const std::vector<holoscan::codec::BackendStatus>& statuses) {
+    // The chosen backend works here, or for kAuto any does.
+    const auto usable = [](const std::vector<holoscan::codec::BackendStatus>& statuses,
+                           holoscan::codec::Backend chosen) {
       for (const auto& status : statuses) {
-        if (status.available) return true;
+        if (status.available &&
+            (chosen == holoscan::codec::Backend::kAuto || status.backend == chosen)) {
+          return true;
+        }
       }
       return false;
     };
     const std::string name(holoscan::codec::codec_name(codec));
-    if (!usable(holoscan::codec::probe_encoder_backends(codec)) ||
-        !usable(holoscan::codec::probe_decoder_backends(codec))) {
-      std::printf("%-5s no backend encodes and decodes it here\n", name.c_str());
+    if (!usable(holoscan::codec::probe_encoder_backends(codec), options.encoder_backend) ||
+        !usable(holoscan::codec::probe_decoder_backends(codec), options.decoder_backend)) {
+      std::printf("%-5s the chosen backend does not encode and decode it here\n", name.c_str());
       continue;
     }
     for (const Size& size : sizes) {
       const std::string label = std::to_string(size.width) + "x" + std::to_string(size.height);
       try {
-        const Result r = measure(codec, size, frames);
+        const Result r = measure(codec, size, options);
         std::printf("%-5s %-10s %-18s %12.1f %12.1f %10.2f\n", name.c_str(), label.c_str(),
                     r.backend.c_str(), r.encode_fps, r.decode_fps, r.mbps);
         ++measured;
@@ -153,7 +159,7 @@ int run_benchmark(std::uint32_t frames) {
     return 1;
   }
   if (measured == 0) {
-    std::cout << "SKIPPED: no backend encodes and decodes here\n";
+    std::cout << "SKIPPED: the chosen backend does not encode and decode here\n";
     return 77;
   }
   return 0;

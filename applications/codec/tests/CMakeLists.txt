@@ -54,9 +54,20 @@ codec_app_test(codec_app_offscreen_one_worker 0 "(^|\n)codec_demo: plan=OK worke
 codec_app_test(codec_app_window_one_worker 0 "(^|\n)codec_demo: plan=OK workers=1(\n|$)"
   --display window --compile-only true
 )
+# The benchmark measures the backend --backend chooses: auto's pick by default, or the one given
+# (skipped where that one does not work).
+codec_app_test(codec_app_benchmark 0 "h265 +3840x2160 +[a-z0-9]+ / [a-z0-9]+ +[0-9]"
+  --benchmark 5
+)
+codec_app_test(codec_app_benchmark_v4l2 0 "h264 +1920x1080 +v4l2 / v4l2 +[0-9]"
+  --benchmark 5 --backend v4l2
+)
 # Unusable options are refused before anything runs.
 codec_app_test(codec_app_bad_qp 2 "qp must be 0 to 51" --rate-control cqp --qp 60)
 codec_app_test(codec_app_bad_display 2 "--render-file needs --display offscreen"
   --display none --render-file x.ppm
 )
 codec_app_test(codec_app_bad_workers 2 "unknown option: --workers" --workers auto)
+codec_app_test(codec_app_bad_benchmark 2 "--benchmark takes only --backend, not --qp"
+  --benchmark 5 --qp 20
+)

@@ -80,6 +80,8 @@ struct Options {
   std::uint32_t benchmark{0};
   bool compile_only{false};
   bool help{false};
+  // The options given, in order.
+  std::vector<std::string> given;
 };
 
 bool display_available() {
@@ -121,6 +123,7 @@ Options parse_args(int argc, char** argv) {
       throw std::invalid_argument("missing value for " + std::string(option));
     }
     const std::string_view value{argv[++i]};
+    opts.given.emplace_back(option);
     hc::EncoderSettings& s = opts.settings;
     if (option == "--codec") {
       s.codec = parse_choice(hc::parse_codec(value), option, "h264 or h265");
@@ -217,8 +220,8 @@ void usage(const char* argv0) {
          "  --compile-only true|false  Build and check the graph, print its workers, and exit\n"
          "Benchmark:\n"
          "  --benchmark N              Instead of the graph, time N frames of encoding and\n"
-         "                             decoding at 1080p and 2160p for each codec, and print\n"
-         "                             frames per second\n";
+         "                             decoding at 1080p and 2160p for each codec on --backend,\n"
+         "                             and print frames per second; takes no other option\n";
 }
 
 void validate(Options& opts) {
@@ -246,6 +249,15 @@ void validate(Options& opts) {
   }
   if (opts.count && *opts.count == 0) {
     throw std::invalid_argument("--count must be positive");
+  }
+}
+
+// The benchmark sets its own sizes, codecs and rates: it takes only --backend.
+void validate_benchmark(const Options& opts) {
+  for (const std::string& option : opts.given) {
+    if (option != "--benchmark" && option != "--backend") {
+      throw std::invalid_argument("--benchmark takes only --backend, not " + option);
+    }
   }
 }
 
@@ -539,6 +551,8 @@ int main(int argc, char** argv) {
     }
     if (opts.benchmark == 0) {
       validate(opts);
+    } else {
+      validate_benchmark(opts);
     }
   } catch (const std::exception& error) {
     std::cerr << kAppName << ": " << error.what() << "\n(--help lists the options)\n";
@@ -546,7 +560,9 @@ int main(int argc, char** argv) {
   }
   try {
     if (opts.benchmark != 0) {
-      return app::run_benchmark(opts.benchmark);
+      return app::run_benchmark(app::BenchmarkOptions{.frames = opts.benchmark,
+                                                      .encoder_backend = opts.settings.backend,
+                                                      .decoder_backend = opts.decoder_backend});
     }
     return execute(opts, signals);
   } catch (const std::exception& error) {
