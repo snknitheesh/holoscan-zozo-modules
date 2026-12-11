@@ -40,6 +40,11 @@
         {
           "name": "NVIDIA GPU with NVENC and NVDEC",
           "description": "A GPU with the video engines, or Jetson Orin with its V4L2 codec devices; see the module's README."
+        },
+        {
+          "name": "Display",
+          "description": "The default window mode needs a display server (DISPLAY set); the offscreen, ci and benchmark modes run headless.",
+          "required": false
         }
       ]
     },
@@ -53,7 +58,7 @@
     "default_mode": "window",
     "modes": {
       "window": {
-        "description": "Encode and decode 1280x720 frames in real time with H.264 at 8 Mbit/s, showing the original and the decoded frame side by side with the bitrate and PSNR, until the window closes.",
+        "description": "Encode and decode 1280x720 frames in real time with H.264 at 8 Mbit/s, showing the original and the decoded frame side by side with the bitrate and PSNR, until the window closes. Needs a display server (DISPLAY set); the offscreen and ci modes do not.",
         "run": {
           "command": "\"<holohub_app_bin>/codec_demo\" --display window",
           "workdir": "holohub_app_bin"
