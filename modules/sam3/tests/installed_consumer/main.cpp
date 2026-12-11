@@ -21,6 +21,7 @@
 
 #include <holoscan/core/compile.hpp>
 #include <holoscan/core/connection_options.hpp>
+#include <holoscan/core/diagnostic.hpp>
 #include <holoscan/core/domain/tensor.hpp>
 #include <holoscan/core/errors.hpp>
 #include <holoscan/core/graph.hpp>
@@ -34,6 +35,7 @@
 #include <holoscan/sam3/sam3_segmentation_op.hpp>
 #include <holoscan/sam3/stub_model.hpp>
 #include <holoscan/sam3/synthetic_scene.hpp>
+#include <holoscan/testing/compile_options.hpp>
 #include <holoscan/time/realtime_clock.hpp>
 
 namespace {
@@ -278,8 +280,9 @@ int main() try {
   graph.partition("sam3_consumer").include_all();
   graph.set_default_clock(graph.add_clock<holoscan::RealtimeClock>("clock"));
 
-  // The segmenter's outputs and the overlay are in GPU memory, on device 0.
-  holoscan::CompileOptions options;
+  // The segmenter's outputs and the overlay are in GPU memory, on device 0. Every
+  // connection must prove what it carries, as SDK 5.3 will require.
+  holoscan::CompileOptions options = holoscan::testing::strict_compile_options();
   for (auto [op, port] : {std::pair{"segment", "labels"}, std::pair{"segment", "scores"},
                           std::pair{"segment", "boxes"}, std::pair{"segment", "prompt_ids"},
                           std::pair{"segment", "count"}, std::pair{"overlay", "overlay"}}) {
@@ -287,8 +290,11 @@ int main() try {
         .operator_path = op, .output_port = port, .device = holoscan::DeviceId{0}});
   }
   const holoscan::ExecutionPlan plan = holoscan::compile(graph, std::move(options));
+  // Warnings on an accepted plan, as well as the reasons for a rejected one.
+  if (!plan.diagnostics().empty()) {
+    std::cerr << holoscan::format_diagnostics(plan.diagnostics(), plan.graph()) << '\n';
+  }
   if (!plan.ok()) {
-    std::cerr << plan.json() << '\n';
     return 1;
   }
   const std::uint32_t workers = plan.scheduler_plan().worker_count;
