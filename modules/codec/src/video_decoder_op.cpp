@@ -536,6 +536,9 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
   const auto emit_held = [&]() -> holoscan::expected<void, holoscan::Error> {
     bool any = false;
     const std::size_t spare_before = state.spare.size();
+    // An emit that failed for another reason than room: returned once the reads of the images
+    // already emitted are waited for.
+    holoscan::expected<void, holoscan::Error> failed{};
     while (!state.held.empty() && emitted < limit && !full) {
       Held& next = state.held.front();
       const DecodedFrame frame{
@@ -549,7 +552,8 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
               .format = PixelFormat::kNv12}};
       if (auto sent = emit_image(image, config_.output_format, frame, next.source, stream); !sent) {
         if (!no_room(sent.error())) {
-          return sent;
+          failed = std::move(sent);
+          break;
         }
         full = true;  // Still held, first in line.
         log_full(sent.error());
@@ -578,7 +582,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
                                              : failure(error.what()));
       }
     }
-    return {};
+    return failed;
   };
   // Frames held back by an earlier compute() go first, in order.
   if (auto drained = emit_held(); !drained) {
