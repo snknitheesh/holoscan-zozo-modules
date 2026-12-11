@@ -125,7 +125,8 @@ find_program(SAM3_SEGMENTATION_COMPUTE_SANITIZER compute-sanitizer HINTS "${CUDA
 add_test(
   NAME sam3_app_realtime_slow_gpu
   COMMAND
-    ${CMAKE_COMMAND} -DEXPECT_EXIT=0 "-DEXPECT_OUTPUT=frames=[0-9]+/100 .*verdict=PASS"
+    ${CMAKE_COMMAND} -DEXPECT_EXIT=0
+    "-DEXPECT_OUTPUT=frames=[0-9]+/100 .* dropped=[1-9][0-9]* skipped=[1-9][0-9]*.*verdict=PASS"
     "-DSKIP_UNLESS_EXISTS=${SAM3_SEGMENTATION_COMPUTE_SANITIZER}" -P "${_run_and_match}" --
     "${SAM3_SEGMENTATION_COMPUTE_SANITIZER}" --tool memcheck $<TARGET_FILE:sam3_segmentation>
     ${_stub} --count 100 --period-ms 2 --realtime true
