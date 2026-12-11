@@ -6,6 +6,11 @@ graph. `VideoEncoderOp` takes images and emits one Annex-B access unit per image
 raw stream to a file; `VideoDecoderOp` takes access units and emits images in device memory. The
 [Codec demo](../../applications/codec/) runs both end to end.
 
+What it adds to other Holoscan video operators: one pair of operators for NVENC and NVDEC on
+discrete GPUs and Jetson Thor and for Jetson Orin's V4L2 codec devices, RGB, BGR, RGBA, BGRA or
+NV12 images in, raw Annex-B access units out (no container), and the images' headers and capture
+times carried through the stream.
+
 | | |
 | --- | --- |
 | CMake package | `find_package(holoscan-codec)` |
