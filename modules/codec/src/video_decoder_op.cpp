@@ -188,11 +188,11 @@ holoscan::expected<void, holoscan::Error> emit_image(
 
 // Frees device memory from cudaMallocPitch.
 struct CudaFree {
-  void operator()(std::uint8_t* memory) const noexcept { cudaFree(memory); }
+  void operator()(std::uint8_t* memory) const noexcept { detail::free_device(memory); }
 };
 
 struct CudaFreeHost {
-  void operator()(std::uint8_t* memory) const noexcept { cudaFreeHost(memory); }
+  void operator()(std::uint8_t* memory) const noexcept { detail::free_host(memory); }
 };
 
 // A decoded frame the output had no room for in its compute(): an NV12 copy, its chroma after its

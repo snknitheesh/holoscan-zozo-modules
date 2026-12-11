@@ -171,10 +171,11 @@ class FakeDecoder final : public detail::DecoderBackend {
 // A hung GPU, for this binary's code (the module's sources are built into it): while
 // hung_gpu().hung is set, no stream finishes for cudaStreamQuery, and a wait of this binary's
 // code that cannot be bounded (cudaStreamSynchronize, or a copy into pageable host memory, which
-// returns only once it is done) is counted.
+// returns only once it is done) is counted, as is a cudaFree, which waits for the whole device.
 struct HungGpu {
   std::atomic<bool> hung{false};
   std::atomic<int> unbounded_waits{0};
+  std::atomic<int> frees{0};
 };
 HungGpu& hung_gpu() {
   static HungGpu instance;
@@ -210,6 +211,15 @@ extern "C" cudaError_t cudaStreamSynchronize(cudaStream_t stream) {
     ++holoscan::codec::hung_gpu().unbounded_waits;
   }
   return real(stream);
+}
+
+extern "C" cudaError_t cudaFree(void* memory) {
+  static const auto real = holoscan::codec::next_cuda<cudaError_t (*)(void*)>("cudaFree");
+  if (holoscan::codec::hung_gpu().hung && memory != nullptr &&
+      holoscan::codec::from_here(__builtin_return_address(0))) {
+    ++holoscan::codec::hung_gpu().frees;  // It would wait for the whole, hung, device.
+  }
+  return real(memory);
 }
 
 extern "C" cudaError_t cudaMemcpyAsync(void* dst, const void* src, size_t count,
@@ -558,10 +568,12 @@ void check_operator_timeouts() {
 }
 
 // On a GPU that does not finish its work, the operators' own waits for their streams end at their
-// deadline with kTimeout: none waits without one.
+// deadline with kTimeout: none waits without one, and once one has timed out, no memory is freed
+// (the encoder's staged image, at stop).
 void check_operator_stream_waits() {
   reset_fakes();
   hung_gpu().unbounded_waits = 0;
+  hung_gpu().frees = 0;
   auto encoder = holoscan::testing::create_operator_test<VideoEncoderOp>(encoder_config());
   encoder.push("image", image_message());  // In host memory: copied to the device first.
   encoder.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
@@ -572,6 +584,30 @@ void check_operator_stream_waits() {
              encoded.describe_failure());
   VERIFY_MSG(hung_gpu().unbounded_waits == 0,
              std::to_string(hung_gpu().unbounded_waits) + " waits without a deadline");
+  VERIFY_MSG(hung_gpu().frees == 0, std::to_string(hung_gpu().frees) + " frees on a hung GPU");
+
+  // A device image, converted into the encoder's own frame memory, whose encoding times out: that
+  // memory is given up at stop, not freed.
+  {
+    hung_gpu().frees = 0;
+    auto device_encoder = holoscan::testing::create_operator_test<VideoEncoderOp>(encoder_config());
+    holoscan::schema::ImageT image = image_message();
+    auto on_device = image.data->copy_to(DLDevice{kDLCUDA, 0});
+    VERIFY(on_device && cudaDeviceSynchronize() == cudaSuccess);
+    if (!on_device) return;
+    image.data = std::make_shared<holoscan::Tensor>(std::move(*on_device));
+    device_encoder.push("image", image);
+    device_encoder.input_source_device("image", holoscan::DeviceId{0});
+    device_encoder.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
+    fakes().encode = Behavior::kTimesOut;
+    hung_gpu().hung = true;
+    const auto result = device_encoder.run();
+    hung_gpu().hung = false;
+    fakes().encode = Behavior::kWorks;
+    VERIFY_MSG(!result.ok() && result.describe_failure().find("kTimeout") != std::string::npos,
+               result.describe_failure());
+    VERIFY_MSG(hung_gpu().frees == 0, std::to_string(hung_gpu().frees) + " frees on a hung GPU");
+  }
 
   hung_gpu().unbounded_waits = 0;
   auto decoder = holoscan::testing::create_operator_test<VideoDecoderOp>(decoder_config());

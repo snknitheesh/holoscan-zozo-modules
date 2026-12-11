@@ -205,7 +205,7 @@ class V4l2Encoder final : public EncoderBackend {
       return;  // A copy may still write into the device's buffers.
     }
     for (void* pointer : pinned_) {
-      cudaHostUnregister(pointer);
+      unregister_host(pointer);
     }
     pinned_.clear();
     if (streaming_) {

@@ -186,7 +186,7 @@ DeviceImage ImageStaging::to_device(const DeviceImage& host, cudaStream_t stream
 }
 
 void ImageStaging::release() noexcept {
-  cudaFree(data_);
+  free_device(data_);
   data_ = nullptr;
   bytes_ = 0;
 }

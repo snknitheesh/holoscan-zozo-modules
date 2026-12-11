@@ -339,7 +339,7 @@ class V4l2Decoder final : public DecoderBackend {
       vpi().stream_destroy(vpi_stream_);
       vpi_stream_ = nullptr;
     }
-    cudaFree(output_);
+    free_device(output_);
     output_ = nullptr;
   }
 
@@ -409,7 +409,7 @@ class V4l2Decoder final : public DecoderBackend {
       vpi().image_destroy(output_image_);
       output_image_ = nullptr;
     }
-    cudaFree(output_);
+    free_device(output_);
     output_ = nullptr;
     void* memory = nullptr;
     check_cuda(cudaMallocPitch(&memory, &output_pitch_, static_cast<std::size_t>(width),

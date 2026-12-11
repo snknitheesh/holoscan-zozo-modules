@@ -122,6 +122,12 @@ int current_device();
 // "<what>: <cudaGetErrorString>" as a runtime_error, unless `status` is cudaSuccess.
 void check_cuda(cudaError_t status, std::string_view what);
 
+// cudaFree, cudaFreeHost and cudaHostUnregister, unless a wait has timed out (device_hung in
+// wait.hpp): those wait for the whole device, which may never finish, so the memory is given up.
+void free_device(void* memory) noexcept;
+void free_host(void* memory) noexcept;
+void unregister_host(void* memory) noexcept;
+
 // Waits for the work queued on `stream`, polling, stoppable, and at most kEngineTimeout
 // (wait.hpp): a stream that also carries a video engine's work does not finish when the engine
 // hangs.

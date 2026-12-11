@@ -37,6 +37,18 @@ void check_cuda(cudaError_t status, std::string_view what) {
   }
 }
 
+void free_device(void* memory) noexcept {
+  if (memory != nullptr && !device_hung) cudaFree(memory);
+}
+
+void free_host(void* memory) noexcept {
+  if (memory != nullptr && !device_hung) cudaFreeHost(memory);
+}
+
+void unregister_host(void* memory) noexcept {
+  if (memory != nullptr && !device_hung) cudaHostUnregister(memory);
+}
+
 void sync_stream(cudaStream_t stream, std::string_view what) {
   cudaError_t status = cudaSuccess;
   const auto done = [&] {
@@ -81,7 +93,7 @@ struct PitchedBuffer {
     std::swap(rows, other.rows);
     return *this;
   }
-  ~PitchedBuffer() { cudaFree(data); }
+  ~PitchedBuffer() { detail::free_device(data); }
   // Gives the memory up without freeing it, for hardware that may still read it.
   void leak() noexcept {
     data = nullptr;
@@ -95,7 +107,7 @@ struct PitchedBuffer {
     if (data != nullptr && width >= bytes_wide && rows >= row_count) {
       return;
     }
-    cudaFree(data);
+    detail::free_device(data);
     data = nullptr;
     void* memory = nullptr;
     check_cuda(cudaMallocPitch(&memory, &pitch, bytes_wide, row_count), "cudaMallocPitch");

@@ -36,6 +36,8 @@ add_executable(
   "${_module}/src/video_encoder_op.cpp"
 )
 target_compile_features(codec_fault_test PRIVATE cxx_std_20 cuda_std_20)
+# The test interposes CUDA runtime functions, which needs the shared runtime.
+set_target_properties(codec_fault_test PROPERTIES CUDA_RUNTIME_LIBRARY Shared)
 target_include_directories(
   codec_fault_test
   PRIVATE "${_module}/include" "${_module}/src" "${_generated_include_dir}"

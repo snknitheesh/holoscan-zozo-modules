@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -54,7 +55,13 @@ inline void throw_if_stopped(std::string_view what) {
 }
 
 // DeviceTimeout for `what`, which did not finish within `timeout`.
+// Set, for the rest of the process, by the first wait that passes its deadline. The GPU may then
+// never finish its work, and freeing memory (cudaFree waits for the whole device) would hang: the
+// module gives its memory up instead (free_device() in backend.hpp).
+inline std::atomic<bool> device_hung{false};
+
 [[noreturn]] inline void throw_timeout(std::string_view what, std::chrono::milliseconds timeout) {
+  device_hung = true;
   throw DeviceTimeout(std::string(what) + ": no response within " +
                       std::to_string(timeout.count()) +
                       " ms; the video engine may be hung (rebooting the system, on a Jetson the "
