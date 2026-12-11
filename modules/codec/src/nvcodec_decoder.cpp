@@ -80,9 +80,7 @@ class NvcodecDecoder final : public DecoderBackend {
     if (decoder_ != nullptr) {
       library.destroy_decoder(decoder_);
     }
-    for (CUvideodecoder retired : retired_) {
-      library.destroy_decoder(retired);
-    }
+    drop_retired();
   }
 
   void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, cudaStream_t stream,
@@ -102,6 +100,12 @@ class NvcodecDecoder final : public DecoderBackend {
   void flush(cudaStream_t stream, const FrameSink& sink) override {
     CUVIDSOURCEDATAPACKET packet{};
     packet.flags = CUVID_PKT_ENDOFSTREAM;
+    // The end of the stream shows every picture the parser holds: no replaced decoder is needed
+    // after it, whatever happened.
+    struct DropRetired {
+      NvcodecDecoder& self;
+      ~DropRetired() { self.drop_retired(); }
+    } drop_retired{*this};
     parse(packet, stream, sink);
   }
 
@@ -205,8 +209,17 @@ class NvcodecDecoder final : public DecoderBackend {
       return 0;
     }
     // The access unit being parsed is this picture's, until the surface is decoded again.
+    // A replaced decoder's picture on this surface, never shown, never will be now.
+    const auto previous = pictures_.find(picture->CurrPicIdx);
+    const CUvideodecoder replaced =
+        previous != pictures_.end() && previous->second.decoder != decoder_
+            ? previous->second.decoder
+            : nullptr;
     pictures_[picture->CurrPicIdx] = Picture{
         .unit = parsing_, .decoder = decoder_, .width = width_, .height = height_, .shown = false};
+    if (replaced != nullptr) {
+      drop_if_done(replaced);
+    }
     if (const CUresult status = cuvid_library().decode_picture(decoder_, picture);
         status != CUDA_SUCCESS) {
       const char* name = nullptr;
@@ -314,6 +327,17 @@ class NvcodecDecoder final : public DecoderBackend {
   void retire(CUvideodecoder decoder) {
     retired_.push_back(decoder);
     drop_if_done(decoder);
+  }
+
+  // Destroys every replaced decoder.
+  void drop_retired() noexcept {
+    std::erase_if(pictures_, [&](const auto& entry) {
+      return std::find(retired_.begin(), retired_.end(), entry.second.decoder) != retired_.end();
+    });
+    for (CUvideodecoder retired : retired_) {
+      cuvid_library().destroy_decoder(retired);
+    }
+    retired_.clear();
   }
 
   // Destroys `decoder` if it was retired and has shown every picture it decoded.
