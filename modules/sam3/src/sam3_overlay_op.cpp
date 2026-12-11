@@ -136,6 +136,8 @@ void Sam3OverlayOp::setup(holoscan::OperatorSpec& spec) {
                                             static_cast<std::uint64_t>(config_.max_height) * 4U),
           .storage = holoscan::TensorOutputStorage::kRuntimePool,
       })
+      .produces_field(holoscan::schema::ImageFields::encoding,
+                      {holoscan::schema::ImageEncoding_RGBA8})
       .payload_options(holoscan::PayloadOptions{
           .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
       });
