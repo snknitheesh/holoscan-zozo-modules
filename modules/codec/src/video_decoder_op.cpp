@@ -245,7 +245,7 @@ VideoDecoderOp::~VideoDecoderOp() = default;
 Backend VideoDecoderOp::resolved_backend() const noexcept { return state_->resolved; }
 
 void VideoDecoderOp::setup(holoscan::OperatorSpec& spec) {
-  spec.input(bitstream, "bitstream").queue_depth(2U);
+  spec.input(bitstream, "bitstream");
   const bool nv12 = config_.output_format == PixelFormat::kNv12;
   spec.output(image, "image")
       .produces_tensor(holoscan::TensorOutputSpec{

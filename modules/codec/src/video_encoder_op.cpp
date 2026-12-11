@@ -99,8 +99,9 @@ VideoEncoderOp::~VideoEncoderOp() = default;
 Backend VideoEncoderOp::resolved_backend() const noexcept { return state_->resolved; }
 
 void VideoEncoderOp::setup(holoscan::OperatorSpec& spec) {
-  // Two slots: one image in compute() while the next one arrives.
-  spec.input(image, "image").queue_depth(2U);
+  // No depth pinned: the SDK sizes the queue, at least for the producer's declared burst (a
+  // decoder's stream end).
+  spec.input(image, "image");
   spec.output(bitstream, "bitstream")
       .produces_tensor(holoscan::TensorOutputSpec{
           .representation =

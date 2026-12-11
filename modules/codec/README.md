@@ -242,6 +242,10 @@ run while the decoder's lossless queue is full, and fail on the refused emit. In
 frames before the encoder, or hold the source back while too many frames are on their way, as the
 [demo](../../applications/codec/) does; never drop access units.
 
+Neither operator pins its input queue: the SDK sizes the decoder's output edge for the images one
+`compute()` may emit (above). An operator after it that runs once per image, such as an encoder,
+passes that burst on, one output per run, back to back: give its own lossless edges the same room.
+
 The file is a raw Annex-B stream that `ffplay camera.h265` and most players open. Without a graph,
 `VideoEncoder`, `VideoDecoder` and `convert_from_nv12()` in `<holoscan/codec/video_codec.hpp>` do
 the same on images in device memory; `<holoscan/codec/bitstream.hpp>` reads NAL units, keyframes

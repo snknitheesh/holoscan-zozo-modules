@@ -14,6 +14,9 @@
 #include <cuda_runtime_api.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <chrono>
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -33,7 +37,15 @@
 #include <holoscan/codec/video_codec.hpp>
 #include <holoscan/codec/video_decoder_op.hpp>
 #include <holoscan/codec/video_encoder_op.hpp>
+#include <holoscan/core/compile.hpp>
+#include <holoscan/core/diagnostic.hpp>
 #include <holoscan/core/domain/tensor.hpp>
+#include <holoscan/core/graph.hpp>
+#include <holoscan/core/payload_options.hpp>
+#include <holoscan/core/run.hpp>
+#include <holoscan/core/run_session.hpp>
+#include <holoscan/core/tensor_contract.hpp>
+#include <holoscan/core/tensor_output_loan.hpp>
 #include <holoscan/testing/compile_options.hpp>
 #include <holoscan/testing/operator_test_harness.hpp>
 
@@ -549,6 +561,137 @@ void check_capture_time_kept(Codec codec) {
   }
 }
 
+// `kFrames` RGB8 test frames in host memory, one per activation, frame n with device_sequence
+// n + 1; one the encoder has no room for goes again on the next tick.
+class ImageSourceOp final : public holoscan::Operator<> {
+ public:
+  static constexpr std::uint32_t kFrames = 12;
+  static constexpr int kWidth = 320;
+  static constexpr int kHeight = 240;
+
+  void setup(holoscan::OperatorSpec& spec) override {
+    spec.output(image, "image")
+        .produces_tensor(holoscan::TensorOutputSpec{
+            .representation =
+                holoscan::TensorRepresentation{
+                    .memory_kind = holoscan::MemoryKind::kHost,
+                    .dtype = DLDataType{kDLUInt, 8U, 1U},
+                    .rank = 3U,
+                    .strides = holoscan::TensorStridePolicy::kContiguousOnly,
+                },
+            .bounds = holoscan::tensor_bounds(std::uint64_t{kWidth} * kHeight * 3U),
+            .storage = holoscan::TensorOutputStorage::kRuntimePool,
+        })
+        .produces_field(holoscan::schema::ImageFields::encoding,
+                        {holoscan::schema::ImageEncoding_RGB8})
+        .payload_options(holoscan::PayloadOptions{
+            .schema = holoscan::schema_identity<holoscan::schema::ImageT>(),
+        });
+  }
+  [[nodiscard]] holoscan::Contract contract() const override {
+    holoscan::Contract result;
+    result.trigger(holoscan::OnClock{.period = std::chrono::milliseconds{5}});
+    return result;
+  }
+  [[nodiscard]] holoscan::expected<void, holoscan::Error> compute(
+      holoscan::ExecutionContext& /*context*/) override {
+    if (sent_ >= kFrames) return {};
+    const auto pixels = render_test_frame(kWidth, kHeight, sent_);
+    auto loan = image.allocate_tensor(holoscan::TensorLoanRequest{
+        .shape = std::array<std::int64_t, 3>{kHeight, kWidth, 3},
+        .dtype = DLDataType{kDLUInt, 8U, 1U}});
+    if (!loan) return holoscan::make_unexpected(std::move(loan).error());
+    auto written = loan->write_host_and_commit([&](const holoscan::TensorOutputWriteGuard& writer)
+                                                   -> holoscan::expected<void, holoscan::Error> {
+      std::memcpy(writer.data_as<std::uint8_t>(), pixels.data(), pixels.size());
+      return {};
+    });
+    if (!written) return holoscan::make_unexpected(std::move(written).error());
+    holoscan::schema::ImageT descriptor;
+    descriptor.width = kWidth;
+    descriptor.height = kHeight;
+    descriptor.encoding = holoscan::schema::ImageEncoding_RGB8;
+    descriptor.header = std::make_shared<holoscan::schema::HeaderT>();
+    descriptor.header->device_sequence = sent_ + 1U;
+    descriptor.header->capture_timestamp_ns = kFirstCapture + kFramePeriod * sent_;
+    if (auto sent = image.emit_tensor(std::move(*loan), descriptor); !sent) {
+      return sent.error().code == holoscan::ErrorCode::kBackpressured
+                 ? holoscan::expected<void, holoscan::Error>{}
+                 : sent;
+    }
+    ++sent_;
+    return {};
+  }
+  holoscan::Output<holoscan::schema::ImageT> image;
+
+ private:
+  std::uint32_t sent_{};
+};
+
+// Counts the access units it receives and completes the run after `expected`.
+class UnitCountOp final : public holoscan::Operator<> {
+ public:
+  UnitCountOp(std::shared_ptr<std::atomic<std::uint32_t>> count, std::uint32_t expected)
+      : count_(std::move(count)), expected_(expected) {}
+  void setup(holoscan::OperatorSpec& spec) override { spec.input(bitstream, "bitstream"); }
+  [[nodiscard]] holoscan::expected<void, holoscan::Error> compute(
+      holoscan::ExecutionContext& context) override {
+    auto unit = bitstream.receive();
+    if (!unit) return holoscan::make_unexpected(std::move(unit).error());
+    if (count_->fetch_add(1U) + 1U == expected_) context.request_completion();
+    return {};
+  }
+  holoscan::Input<schema::EncodedVideoFrameT> bitstream;
+
+ private:
+  std::shared_ptr<std::atomic<std::uint32_t>> count_;
+  std::uint32_t expected_;
+};
+
+// A decoder without low latency feeding an encoder over a default connection: the stream's end
+// hands out the frames it held in one compute(), and the encoder's input has room for all of
+// them, as the SDK sizes it from the decoder's declared burst rather than a depth pinned in
+// setup().
+void check_decoder_feeds_encoder(Codec codec) {
+  holoscan::Graph graph{"transcode"};
+  auto source = graph.op<ImageSourceOp>("source");
+  VideoEncoderConfig first = encoder_config(codec, 100);
+  first.settings.low_latency = false;
+  first.frames_per_stream = 6;
+  auto encoder = graph.op<VideoEncoderOp>("encoder", first);
+  VideoDecoderConfig decoding = decoder_config();
+  decoding.low_latency = false;
+  auto decoder = graph.op<VideoDecoderOp>("decoder", decoding);
+  auto reencoder = graph.op<VideoEncoderOp>("reencoder", encoder_config(codec));
+  auto count = std::make_shared<std::atomic<std::uint32_t>>(0U);
+  auto sink = graph.op<UnitCountOp>("sink", count, ImageSourceOp::kFrames);
+  graph.add_flow(source->image, encoder->image);
+  graph.add_flow(encoder->bitstream, decoder->bitstream);
+  graph.add_flow(decoder->image, reencoder->image);
+  // The re-encoder runs once per image of the burst, back to back: its own consumer needs room
+  // for the whole burst too (the SDK sizes only the decoder's edge from it).
+  graph.add_flow(reencoder->bitstream, sink->bitstream,
+                 holoscan::ConnectionOptions{.queue_policy = holoscan::QueuePolicy::kBlocking,
+                                             .queue_depth = 18U});
+  graph.partition("transcode").include_all();
+  holoscan::CompileOptions options = holoscan::testing::strict_compile_options();
+  options.deployment.bind_tensor_output_device(holoscan::TensorOutputDevicePlacement{
+      .operator_path = "decoder", .output_port = "image", .device = holoscan::DeviceId{0}});
+  const auto plan = holoscan::compile(graph, std::move(options));
+  VERIFY_MSG(plan.ok(), one_line(holoscan::format_diagnostics(plan.diagnostics(), plan.graph())));
+  if (!plan.ok()) return;
+  auto session = holoscan::run_async(plan);
+  if (!session.wait_for(std::chrono::seconds{60})) {
+    session.request_stop();
+    session.wait();
+    VERIFY_MSG(false, "the transcode did not finish within 60 s");
+  }
+  VERIFY_MSG(session.termination() == holoscan::RunTermination::kRequestedCompleted,
+             one_line(holoscan::format_diagnostics(session.diagnostics(), plan.graph())));
+  VERIFY_MSG(count->load() == ImageSourceOp::kFrames,
+             std::to_string(count->load()) + " access units re-encoded");
+}
+
 // A backend that cannot run here fails the run at startup, even when no frame ever comes.
 void check_startup_failure() {
   std::optional<Backend> missing;
@@ -626,6 +769,8 @@ int main() {
     cases.push_back(
         {name + ": images beyond one compute's room held", [=] { check_held_images(codec); }});
     cases.push_back({name + ": no capture time made up", [=] { check_capture_time_kept(codec); }});
+    cases.push_back(
+        {name + ": a decoder's burst fits a default edge", [=] { check_decoder_feeds_encoder(codec); }});
   }
   if (const auto required = test::ci_backend()) {
     // In CI the lane's backend must work, and be what auto picks.
