@@ -256,9 +256,12 @@ class NvcodecEncoder final : public EncoderBackend {
   }
 
   ~NvcodecEncoder() override {
-    if (!locker_.settle(std::chrono::milliseconds{100})) {
-      // NVENC is stuck in this session: freeing it could hang too, or free what it uses.
+    if (stuck()) {
+      // NVENC is stuck in this session: freeing it could hang too, or free what it uses. The
+      // stream cell NVENC keeps a pointer to goes with it (the frame's memory is the caller's:
+      // see stuck()).
       session_.abandon();
+      (void)io_stream_.release();
       return;
     }
     const auto& api = nvenc_library().api;
@@ -270,6 +273,8 @@ class NvcodecEncoder final : public EncoderBackend {
       api.nvEncDestroyBitstreamBuffer(encoder, bitstream_);
     }
   }
+
+  [[nodiscard]] bool stuck() const noexcept override { return !locker_.settle(kSettleTime); }
 
   std::vector<std::uint8_t> encode(const Nv12Frame& frame, bool keyframe,
                                    cudaStream_t stream) override {
@@ -338,14 +343,14 @@ class NvcodecEncoder final : public EncoderBackend {
   // Makes NVENC read its input after the work queued on `stream`. Where the driver does not take
   // the stream, the CPU waits for it instead.
   void read_after(cudaStream_t stream) {
-    if (io_streams_ && io_stream_set_ && io_stream_ == reinterpret_cast<CUstream>(stream)) {
+    if (io_streams_ && io_stream_set_ && *io_stream_ == reinterpret_cast<CUstream>(stream)) {
       return;
     }
     if (io_streams_) {
       // NVENC keeps the pointer: io_stream_ outlives the session's use of it.
-      io_stream_ = reinterpret_cast<CUstream>(stream);
-      if (nvenc_library().api.nvEncSetIOCudaStreams(session_.get(), &io_stream_, &io_stream_) ==
-          NV_ENC_SUCCESS) {
+      *io_stream_ = reinterpret_cast<CUstream>(stream);
+      if (nvenc_library().api.nvEncSetIOCudaStreams(session_.get(), io_stream_.get(),
+                                                    io_stream_.get()) == NV_ENC_SUCCESS) {
         io_stream_set_ = true;
         return;
       }
@@ -381,9 +386,16 @@ class NvcodecEncoder final : public EncoderBackend {
     registered_pitch_ = frame.luma_pitch;
   }
 
+  // How long a call still running when the session ends may take to return before the session
+  // is taken to be stuck.
+  static constexpr std::chrono::milliseconds kSettleTime{100};
+
   EncoderSettings settings_;
   int width_;
   int height_;
+  // On the heap, as an abandoned session keeps it; and before session_, so a session that is
+  // destroyed never outlives the stream cell it was given.
+  std::unique_ptr<CUstream> io_stream_ = std::make_unique<CUstream>();
   Session session_;
   NV_ENC_CONFIG config_{};
   NV_ENC_OUTPUT_PTR bitstream_{};
@@ -394,7 +406,6 @@ class NvcodecEncoder final : public EncoderBackend {
   // Whether NVENC takes the caller's stream, and the one it was given.
   bool io_streams_{true};
   bool io_stream_set_{};
-  CUstream io_stream_{};
   // Runs nvEncLockBitstream. Last, so destroyed first: a call still running keeps its thread.
   BlockingCaller locker_;
 };

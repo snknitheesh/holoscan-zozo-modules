@@ -44,6 +44,9 @@ class EncoderBackend {
   // @throws std::runtime_error on failure.
   [[nodiscard]] virtual std::vector<std::uint8_t> encode(const Nv12Frame& frame, bool keyframe,
                                                          cudaStream_t stream) = 0;
+  // Whether a call into the hardware is stuck: still running after a short grace. The session is
+  // then abandoned, not freed, and the hardware may still read the frames it was given.
+  [[nodiscard]] virtual bool stuck() const noexcept { return false; }
 
  protected:
   EncoderBackend() = default;

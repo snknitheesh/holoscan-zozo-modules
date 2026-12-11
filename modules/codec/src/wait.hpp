@@ -142,7 +142,7 @@ class BlockingCaller {
   }
 
   // Waits up to `timeout` for a call still running to return; true when none runs.
-  bool settle(std::chrono::milliseconds timeout) {
+  bool settle(std::chrono::milliseconds timeout) const {
     const auto start = std::chrono::steady_clock::now();
     while (busy()) {
       if (std::chrono::steady_clock::now() - start >= timeout) return false;

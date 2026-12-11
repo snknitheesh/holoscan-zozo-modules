@@ -82,6 +82,13 @@ struct PitchedBuffer {
     return *this;
   }
   ~PitchedBuffer() { cudaFree(data); }
+  // Gives the memory up without freeing it, for hardware that may still read it.
+  void leak() noexcept {
+    data = nullptr;
+    pitch = 0;
+    width = 0;
+    rows = 0;
+  }
 
   // At least `bytes_wide` x `row_count`, reallocated (contents lost) when smaller.
   void reserve(std::size_t bytes_wide, std::size_t row_count) {
@@ -123,6 +130,17 @@ std::string run_self_test(Backend backend, Codec codec, bool decode, int device)
       auto encoder = backend == Backend::kNvcodec
                          ? detail::create_nvcodec_encoder(settings, kSelfTestSide, kSelfTestSide)
                          : detail::create_v4l2_encoder(settings, kSelfTestSide, kSelfTestSide);
+      // Destroyed before the encoder: a stuck session may still read the test frame, so its
+      // memory stays allocated.
+      struct LeakIfStuck {
+        const std::unique_ptr<detail::EncoderBackend>& encoder;
+        PitchedBuffer& frame;
+        ~LeakIfStuck() {
+          if (encoder->stuck()) {
+            frame.leak();
+          }
+        }
+      } leak_if_stuck{encoder, nv12};
       access_unit =
           encoder->encode(detail::Nv12Frame{.luma = nv12.data,
                                             .luma_pitch = nv12.pitch,
@@ -294,6 +312,16 @@ struct VideoEncoder::Impl {
   // The latest parameter sets, for a keyframe that comes without them.
   std::vector<std::uint8_t> parameter_sets;
   StopCheck stop_check;
+
+  // Drops the session. A stuck one may still read the frame it was given: its memory stays
+  // allocated (a new frame buffer is made for the next session).
+  void drop_session() noexcept {
+    if (session && session->stuck()) {
+      nv12.leak();
+    }
+    session.reset();
+  }
+  ~Impl() { drop_session(); }
 };
 
 VideoEncoder::VideoEncoder(EncoderSettings settings) : impl_(std::make_unique<Impl>()) {
@@ -318,7 +346,7 @@ EncodedFrame VideoEncoder::encode(const DeviceImage& image, std::int64_t pts, cu
     int exceptions = std::uncaught_exceptions();
     ~DropOnFailure() {
       if (std::uncaught_exceptions() > exceptions) {
-        impl.session.reset();
+        impl.drop_session();
       }
     }
   } drop_on_failure{impl};
@@ -326,7 +354,7 @@ EncodedFrame VideoEncoder::encode(const DeviceImage& image, std::int64_t pts, cu
   const int width = (image.width + 1) & ~1;
   const int height = (image.height + 1) & ~1;
   if (!impl.session || width != impl.session_width || height != impl.session_height) {
-    impl.session.reset();
+    impl.drop_session();
     impl.session = impl.backend == Backend::kNvcodec
                        ? detail::create_nvcodec_encoder(impl.settings, width, height)
                        : detail::create_v4l2_encoder(impl.settings, width, height);
@@ -373,7 +401,7 @@ void VideoEncoder::end_stream() noexcept {
   impl_->index = 0;
   if (impl_->backend == Backend::kV4l2) {
     // The V4L2 encoder places IDRs by its own frame count: a new session starts at frame 0.
-    impl_->session.reset();
+    impl_->drop_session();
   }
 }
 
