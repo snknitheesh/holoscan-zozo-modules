@@ -237,7 +237,7 @@ hm::emit_point_cloud(cloud, std::move(*loan), {.frame_id = "lidar"}, shape, -1, 
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-point-cloud 2.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::point_cloud)
 ```
@@ -305,7 +305,7 @@ camera. Host code that compares against them exactly must be compiled with `-ffp
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 - [holoscan-messages](../messages/) 1.0, installed, or added to the same build before this module
   (the repository's root `CMakeLists.txt` does).

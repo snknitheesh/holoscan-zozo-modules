@@ -28,7 +28,7 @@ flowchart LR
 ## Requirements
 
 - holoscan-tsdf and holoscan-messages, installed (see their READMEs), and what they need: Holoscan
-  SDK 5.0 with Core and Sensor I/O (Visualization for the display), CUDA 13, CMake 4.0 or later and
+  SDK 5.1 with Core and Sensor I/O (Visualization for the display), CUDA 13, CMake 4.0 or later and
   a C++20 compiler.
 - About 300 MiB of GPU memory for the default 256^3 volume with color and its mesh; 512^3 needs
   about 1.6 GiB.

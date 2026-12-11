@@ -123,7 +123,7 @@ flat-pixel selection. Noise is estimated on luma: independent noise of `s` on ea
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-image-quality 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::image_quality)
 ```
@@ -202,7 +202,7 @@ adds the copy to the GPU; send device images where the camera can.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), the CUDA runtime, CMake 4.0 or
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), the CUDA runtime, CMake 4.0 or
   later and a C++20 compiler. CUB, header-only, comes from the CCCL found first on the include path:
   the SDK's (CCCL 3.3.3 in SDK 5.0.0), then the CUDA Toolkit's.
 

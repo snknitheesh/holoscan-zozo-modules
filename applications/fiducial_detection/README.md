@@ -23,7 +23,7 @@ flowchart LR
 ## Requirements
 
 - holoscan-fiducials and holoscan-messages, installed (see
-  [its README](../../modules/fiducials/README.md)), and what they need: Holoscan SDK 5.0 with Core, Sensor I/O and Visualization, CUDA 13, CMake 4.0 or later and
+  [its README](../../modules/fiducials/README.md)), and what they need: Holoscan SDK 5.1 with Core, Sensor I/O and Visualization, CUDA 13, CMake 4.0 or later and
   a C++20 compiler.
 - A display for the HoloViz window; without one, run with `--display false`.
 - For the `camera` mode only: a V4L2 camera offering YUYV at the chosen size, a printed board

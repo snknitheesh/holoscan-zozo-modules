@@ -159,7 +159,7 @@ Lm (1 + Lm / Lw^2) / (1 + Lm), scales its colour by that over L, and codes it wi
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-denoise 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::denoise)
 ```
@@ -300,7 +300,7 @@ matters most, the cuda backend is faster on Jetson Orin too.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 - Optional: VPI 4 (`libnvvpi4`, `vpi4-dev`), for the vpi backend; found in `/opt/nvidia/vpi4`.
   Without it the module builds without that backend.

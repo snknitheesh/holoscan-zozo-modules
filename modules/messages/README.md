@@ -325,7 +325,7 @@ raw stereo pair with known intrinsics, distortion, extrinsics and rectifications
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core), CUDA 13, CMake 4.0 or later and a C++20 compiler.
+- Holoscan SDK 5.1 (Core), CUDA 13, CMake 4.0 or later and a C++20 compiler.
 
 The module downloads nothing and needs no models or data.
 

@@ -27,7 +27,7 @@ flowchart LR
 ## Requirements
 
 - holoscan-mono-depth and holoscan-messages, installed (see
-  [the module's README](../../modules/mono-depth/README.md)), and what they need: Holoscan SDK 5.0 with Core, Sensor I/O, Inference and Visualization, CUDA 13 with
+  [the module's README](../../modules/mono-depth/README.md)), and what they need: Holoscan SDK 5.1 with Core, Sensor I/O, Inference and Visualization, CUDA 13 with
   nvJPEG, CMake 4.0 or later and a C++20 compiler.
 - For the `camera` mode: a V4L2 webcam offering YUYV, and a display. It runs only locally.
 - For the real model only: the model prepared as below.

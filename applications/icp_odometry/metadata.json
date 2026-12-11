@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-icp demo, with a synthetic moving depth camera, frame-to-frame ICP odometry checked against the true path, and a HoloViz view of the trajectories and the alignment."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

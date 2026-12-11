@@ -4,7 +4,7 @@
 
 ```text
 isp/
-├── CMakeLists.txt             Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt             Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json              Module metadata (urn:holoscan:module:v2)
 ├── cmake/                     Package config template; the CLI template's Debian helper
 ├── include/holoscan/isp/      Installed public API
@@ -41,7 +41,7 @@ plain `cmake --install` produces a usable package. The Debian packaging keeps th
 | Package | `<prefix>/lib/cmake/holoscan-isp/holoscan-isp-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-isp)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-isp`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)` |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime |
 | Platforms | x86_64; aarch64 (Jetson Thor with JetPack 7, Jetson Orin with JetPack 7.2) |
 | Test labels | `isp` and `gpu`; also `benchmark` for `isp_benchmark` and `sanitizer` for the compute-sanitizer runs; `isp` and `host` for the SDK-free ones |
 

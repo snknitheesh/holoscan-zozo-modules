@@ -4,7 +4,7 @@
 
 ```text
 messages/
-├── CMakeLists.txt               Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt               Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json                Module metadata (urn:holoscan:module:v2)
 ├── cmake/                       Package config template; the CLI template's Debian helper
 ├── schemas/                     The three messages' FlatBuffers schemas
@@ -40,7 +40,7 @@ without the SDK or a GPU.
 | Include root | `include/` and the generated headers, installed to `<prefix>/include`; the schemas to `<prefix>/share/holoscan-messages/schemas` |
 | Package | `<prefix>/lib/cmake/holoscan-messages/holoscan-messages-config.cmake`, `SameMajorVersion` |
 | Debian package | `holoscan-messages`, prefix `/usr`; depends on `holoscan (>= 5.0.0)` |
-| External dependencies | Holoscan SDK 5.0 (`core`), the CUDA runtime |
+| External dependencies | Holoscan SDK 5.1 (`core`), the CUDA runtime |
 | Test labels | `messages` and `gpu`, or `messages` and `host` |
 
 ## Conventions

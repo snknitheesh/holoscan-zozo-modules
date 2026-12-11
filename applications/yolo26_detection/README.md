@@ -35,7 +35,7 @@ Videos of the demo on synthetic input and on real input go in [tests/video](test
 ## Requirements
 
 - holoscan-yolo26, installed (see [its README](../../modules/yolo26/README.md)), and what it needs:
-  Holoscan SDK 5.0 with Core, Sensor I/O, Inference and Visualization (Testing for the tests),
+  Holoscan SDK 5.1 with Core, Sensor I/O, Inference and Visualization (Testing for the tests),
   CUDA 13 with nvJPEG, CMake 4.0 or later and a C++20 compiler.
 - For the `camera` mode: a V4L2 webcam offering YUYV, and a display.
 - For the real model only: the model prepared as below.

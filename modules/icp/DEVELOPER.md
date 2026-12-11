@@ -4,7 +4,7 @@
 
 ```text
 icp/
-├── CMakeLists.txt          Standalone project against an installed Holoscan SDK 5.0
+├── CMakeLists.txt          Standalone project against an installed Holoscan SDK 5.1
 ├── metadata.json           Module metadata (urn:holoscan:module:v2)
 ├── cmake/                  Package config template; the CLI template's Debian helper
 ├── include/holoscan/icp/   Installed public API
@@ -40,7 +40,7 @@ plain `cmake --install` produces a usable package. The Debian packaging keeps th
 | Package | `<prefix>/lib/cmake/holoscan-icp/holoscan-icp-config.cmake`, `SameMajorVersion` |
 | Consumer form | `find_package(holoscan-icp)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
 | Debian package | `holoscan-icp`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)`, `holoscan-messages` 1.x and `libcudart.so.13-dev` |
-| External dependencies | Holoscan SDK 5.0 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime and the toolkit's CUB and NVTX |
+| External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime and the toolkit's CUB and NVTX |
 | Module dependencies | holoscan-messages 1.x (`PointCloud`, `CameraInfo`), found with `find_package` unless the including build has `holoscan::messages` |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 | Test labels | `icp` and `gpu`; also `benchmark` for the benchmarks; `icp` and `host` for the SDK-free test |

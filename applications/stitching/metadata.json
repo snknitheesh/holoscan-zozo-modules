@@ -17,9 +17,9 @@
       "1.0.0": "Initial release: the holoscan-stitching demo, with a synthetic surround rig, a bird's-eye view and a panorama, a HoloViz window or offscreen render, and checks against the ground truth."
     },
     "holoscan_sdk": {
-      "minimum_required_version": "5.0.0",
+      "minimum_required_version": "5.1.0",
       "tested_versions": [
-        "5.0.0"
+        "5.1.0"
       ]
     },
     "platforms": [

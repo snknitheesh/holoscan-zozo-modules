@@ -179,7 +179,7 @@ a side (`check_camera()`); the two cameras of a pair must have the same size. In
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-rectify 1.0 REQUIRED CONFIG)  # Finds holoscan-messages too.
 target_link_libraries(my_app PRIVATE holoscan::rectify)
 ```
@@ -258,7 +258,7 @@ overlap on them.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
 - [holoscan-messages](../messages/) 1.x: its installed package on `CMAKE_PREFIX_PATH`, or its
   `holoscan::messages` target in the same build (the repository root adds it first).

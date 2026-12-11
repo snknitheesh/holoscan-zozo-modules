@@ -94,7 +94,7 @@ frame's image is still there when its detections arrive; the demo shows the full
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-apriltag 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::apriltag)   # add holoscan::apriltag_overlay for the overlay
 ```
@@ -123,7 +123,7 @@ of tags at known poses and checks detections against them, for tests.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Visualization for the overlay; Testing for the tests),
+- Holoscan SDK 5.1 (Core and Sensor I/O; Visualization for the overlay; Testing for the tests),
   CUDA 13, CMake 4.0 or later and a C++20 compiler.
 - [AprilTag 3](https://github.com/AprilRobotics/apriltag) 3.4 or later
   ([BSD-2-Clause](https://github.com/AprilRobotics/apriltag/blob/master/LICENSE.md)): an installed

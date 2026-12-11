@@ -166,7 +166,7 @@ There are two ways to get meters, both of which enable the `metric_depth` output
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-mono-depth 1.0 REQUIRED CONFIG)  # Finds holoscan-messages too.
 target_link_libraries(my_app PRIVATE holoscan::mono_depth)
 ```
@@ -312,7 +312,7 @@ built yourself, or otherwise trust. The export loads the checkpoint with Transfo
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10;
+- Holoscan SDK 5.1 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10;
   Testing for the tests), CUDA 13, CMake 4.0 or later and a C++20 compiler.
 - For the model only: Python 3.12 or later and, in a separate environment, `torch`,
   `transformers` and `safetensors`.

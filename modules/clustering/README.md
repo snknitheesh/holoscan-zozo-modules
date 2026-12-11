@@ -194,7 +194,7 @@ once per frame, `kDense` included.
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-clustering 1.0 REQUIRED CONFIG)  # finds holoscan-messages too
 target_link_libraries(my_app PRIVATE holoscan::clustering)
 ```
@@ -233,7 +233,7 @@ compiled with `-ffp-contract=off`.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13 with CUB and libcu++ from
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13 with CUB and libcu++ from
   its toolkit, CMake 4.0 or later and a C++20 compiler.
 - [holoscan-messages](../messages/) 1.x, installed, or added before this module by the repository
   root's build.

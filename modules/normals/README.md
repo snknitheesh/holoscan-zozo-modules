@@ -157,7 +157,7 @@ and `max_points` (`2073600`).
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-messages 1.0 REQUIRED CONFIG)
 find_package(holoscan-point-cloud 2.0 REQUIRED CONFIG)
 find_package(holoscan-normals 1.0 REQUIRED CONFIG)
@@ -287,7 +287,7 @@ such as a lidar's.
 ## Requirements
 
 - holoscan-messages 1.0 (installed, or built in the same project before this module).
-- Holoscan SDK 5.0 (Core and Sensor I/O; Testing for the tests), CUDA 13 (with its CUB), CMake 4.0
+- Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13 (with its CUB), CMake 4.0
   or later and a C++20 compiler.
 
 The module downloads nothing and needs no models or data.
