@@ -62,15 +62,24 @@ inline std::string output_of(const std::function<void()>& body) {
   std::cerr.flush();
   std::fflush(nullptr);
   std::FILE* file = std::tmpfile();
-  if (file == nullptr) {
+  const int out = file != nullptr ? ::dup(1) : -1;
+  const int err = file != nullptr ? ::dup(2) : -1;
+  if (out < 0 || err < 0 || ::dup2(::fileno(file), 1) < 0 || ::dup2(::fileno(file), 2) < 0) {
+    // Nothing to capture into: run it as it is.
+    if (out >= 0) {
+      ::dup2(out, 1);
+      ::close(out);
+    }
+    if (err >= 0) {
+      ::dup2(err, 2);
+      ::close(err);
+    }
+    if (file != nullptr) std::fclose(file);
     body();
     return {};
   }
-  const int out = ::dup(1);
-  const int err = ::dup(2);
-  ::dup2(::fileno(file), 1);
-  ::dup2(::fileno(file), 2);
-  const auto restore = [&] {
+  // Restores the outputs and returns what was written, also writing it to standard output.
+  const auto finish = [&] {
     std::cout.flush();
     std::cerr.flush();
     std::fflush(nullptr);
@@ -78,22 +87,22 @@ inline std::string output_of(const std::function<void()>& body) {
     ::dup2(err, 2);
     ::close(out);
     ::close(err);
+    std::string text;
+    std::rewind(file);
+    for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file)) {
+      text.push_back(static_cast<char>(c));
+    }
+    std::fclose(file);
+    std::cout << text;
+    return text;
   };
   try {
     body();
   } catch (...) {
-    restore();
-    std::fclose(file);
+    (void)finish();
     throw;
   }
-  restore();
-  std::string text;
-  std::rewind(file);
-  for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file))
-    text.push_back(static_cast<char>(c));
-  std::fclose(file);
-  std::cout << text;
-  return text;
+  return finish();
 }
 
 template <typename Exception, typename Body>
