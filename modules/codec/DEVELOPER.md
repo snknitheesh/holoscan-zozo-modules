@@ -63,6 +63,18 @@ VideoDecoderOp ─► VideoDecoder ─► DecoderBackend: nvcodec_decoder.cpp | 
   `RTLD_LOCAL`: in the global namespace its libraries break the V4L2 encoder's VIC setup in the
   same process.
 
+## API and ABI
+
+The API is the installed headers' public types and functions: the two operators, their
+configuration structs (passed to the constructor, fixed for the operator's life) and ports,
+`VideoEncoder`, `VideoDecoder` and their settings and frame structs, the backend probes, the
+Annex-B reader, the test video, and the `EncodedVideoFrame` message. The library's soname is its
+major version (`libholoscan_codec.so.1`), and the CMake package matches `SameMajorVersion`: a
+change that breaks the API or the ABI (a removed or renamed port, a field added to a public
+struct such as `EncoderSettings`, a configuration or `DeviceImage`, a changed signature, or a
+changed message schema) takes the next major version. Within a major version, new behavior comes
+as new functions, structs and constants.
+
 ## Conventions
 
 - Code lives in `holoscan::codec`; `holoscan::codec::detail` is private to `src/`. Inside it,
