@@ -72,8 +72,17 @@ holoscan::expected<ImageView, std::string> view_image(const holoscan::schema::Im
       return holoscan::make_unexpected(
           std::string("an NV12 image needs its width, height and two plane layouts"));
     }
+    // The planes are read from the tensor's first byte on, so its memory must be one block that
+    // starts there: no empty axis, and no stride that steps back (or, on a longer axis, stands).
+    if (shape.empty() || strides.size() != shape.size()) {
+      return holoscan::make_unexpected(std::string("an NV12 image needs a tensor with a shape"));
+    }
     std::size_t extent = 1;
     for (std::size_t axis = 0; axis < shape.size(); ++axis) {
+      if (shape[axis] < 1 || strides[axis] < 0 || (shape[axis] > 1 && strides[axis] == 0)) {
+        return holoscan::make_unexpected(
+            std::string("an NV12 image tensor needs non-empty axes and positive strides"));
+      }
       extent += static_cast<std::size_t>(shape[axis] - 1) * static_cast<std::size_t>(strides[axis]);
     }
     const auto& luma = image.plane_layouts[0];

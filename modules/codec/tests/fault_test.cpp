@@ -8,7 +8,9 @@
 // the argument `hung`, nvcodec's engine hangs from the start: its start-up check reports it
 // unavailable within seconds, saying why, and auto picks v4l2. The fakes replace the hardware
 // backends at link time (this binary builds the module's front end from its sources, without
-// them); they need a GPU only for the color conversion.
+// them); they need a GPU only for the color conversion. Also the encoder's image reader on
+// tensors the SDK's operator test harness will not carry: other element types, and strides that
+// step back.
 
 #include <cuda_runtime_api.h>
 
@@ -32,6 +34,7 @@
 #include <holoscan/testing/operator_test_harness.hpp>
 
 #include "backend.hpp"
+#include "image_input.hpp"
 #include "test_support.hpp"
 #include "wait.hpp"
 
@@ -246,6 +249,62 @@ void check_counts_kept() {
                  " late");
 }
 
+// A host tensor over `bytes` (which outlive it), with `shape`, `strides` in elements, and `dtype`.
+std::shared_ptr<holoscan::Tensor> tensor_over(Bytes& bytes, std::vector<std::int64_t> shape,
+                                              std::vector<std::int64_t> strides, DLDataType dtype) {
+  struct Storage {
+    DLManagedTensor managed{};
+    std::vector<std::int64_t> shape;
+    std::vector<std::int64_t> strides;
+  };
+  auto storage = std::make_unique<Storage>();
+  storage->shape = std::move(shape);
+  storage->strides = std::move(strides);
+  storage->managed.dl_tensor = {.data = bytes.data(),
+                                .device = {kDLCPU, 0},
+                                .ndim = static_cast<std::int32_t>(storage->shape.size()),
+                                .dtype = dtype,
+                                .shape = storage->shape.data(),
+                                .strides = storage->strides.data(),
+                                .byte_offset = 0};
+  storage->managed.manager_ctx = storage.get();
+  storage->managed.deleter = [](DLManagedTensor* value) {
+    delete static_cast<Storage*>(value->manager_ctx);
+  };
+  return std::make_shared<holoscan::Tensor>(&storage.release()->managed);
+}
+
+// The encoder's reader refuses elements other than uint8, and an NV12 tensor with an empty axis
+// or a stride that steps back, whose planes would not lie after its first byte; it reads a
+// well-formed one.
+void check_image_reader() {
+  constexpr std::int64_t kSide = 160;
+  constexpr std::int64_t kBytes = kSide * kSide * 3 / 2;
+  Bytes bytes(static_cast<std::size_t>(kBytes) * 2U);
+  holoscan::schema::ImageT image;
+  image.width = kSide;
+  image.height = kSide;
+  image.encoding = holoscan::schema::ImageEncoding_NV12;
+  image.plane_layouts = {
+      holoscan::schema::ImagePlaneLayout(0, kSide, kSide * kSide),
+      holoscan::schema::ImagePlaneLayout(kSide * kSide, kSide, kSide * kSide / 2)};
+  const DLDataType u8{kDLUInt, 8, 1};
+  const auto reads = [&](std::shared_ptr<holoscan::Tensor> tensor) {
+    image.data = std::move(tensor);
+    const auto view = detail::view_image(image);
+    return view ? std::string() : view.error();
+  };
+  VERIFY(reads(tensor_over(bytes, {kBytes}, {1}, u8)).empty());
+  const std::string wide = reads(tensor_over(bytes, {kBytes / 2}, {1}, DLDataType{kDLUInt, 16, 1}));
+  VERIFY_MSG(wide.find("uint8") != std::string::npos, wide);
+  // Shapes whose extent, 1 + sum((shape - 1) * stride), is negative: wrapped, it looked huge, and
+  // the planes seemed to fit.
+  const std::string back = reads(tensor_over(bytes, {2, 1}, {-2, 1}, u8));
+  VERIFY_MSG(back.find("positive strides") != std::string::npos, back);
+  const std::string empty = reads(tensor_over(bytes, {0}, {2}, u8));
+  VERIFY_MSG(empty.find("non-empty axes") != std::string::npos, empty);
+}
+
 // A wait gives up, with WaitCancelled, once the stop check asks; long before its deadline.
 void check_stop_check() {
   reset_fakes();
@@ -416,6 +475,7 @@ int main(int argc, char** argv) {
       {"a timeout drops the decoder's session", check_decoder_timeout},
       {"a stop check ends a wait", check_stop_check},
       {"damaged and late frames stay counted", check_counts_kept},
+      {"the image reader refuses malformed tensors", check_image_reader},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"a stopping run ends the encoder's wait", check_operator_stops},
   });
