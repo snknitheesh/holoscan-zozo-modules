@@ -525,14 +525,35 @@ void check_reordered(Codec codec) {
   check_reordered_images(run_decoder(config, reordered_inputs(codec)));
 }
 
-// The same with every pts 0, as a producer that sets none sends: the decoder says which access
-// unit each frame came from, so each image still has its own header.
-void check_reordered_without_pts(Codec codec) {
+// The same with every pts 0, as a producer that sets none sends: VideoDecoderOp warns that the
+// access units waiting for their image share a pts. Where the decoder says which access unit each
+// frame came from (NVDEC), each image still has its own header. Jetson Orin's does not, so there
+// every image comes out, but which header it carries cannot be told.
+void check_reordered_without_pts(Codec codec, bool exact) {
   auto inputs = reordered_inputs(codec);
   for (auto& input : inputs) input.pts = 0;
   VideoDecoderConfig config = decoder_config();
   config.low_latency = false;
-  check_reordered_images(run_decoder(config, inputs));
+  std::vector<ImageSnapshot> decoded;
+  const std::string log = test::output_of([&] { decoded = run_decoder(config, inputs); });
+  VERIFY_MSG(log.find("share the pts") != std::string::npos, "no warning about the shared pts");
+  if (exact) {
+    check_reordered_images(decoded);
+  } else {
+    VERIFY_MSG(decoded.size() == test::kReorderedFrames,
+               std::to_string(decoded.size()) + " images");
+  }
+}
+
+// A stream with B-frames with low latency on, which it does not support: Jetson Orin's decoder
+// hands the images out in decode order, each with its own header, and VideoDecoderOp warns.
+void check_reordered_low_latency(Codec codec) {
+  std::vector<ImageSnapshot> decoded;
+  const std::string log =
+      test::output_of([&] { decoded = run_decoder(decoder_config(), reordered_inputs(codec)); });
+  VERIFY_MSG(log.find("turn low_latency off") != std::string::npos,
+             "no warning about images out of order");
+  VERIFY_MSG(decoded.size() == test::kReorderedFrames, std::to_string(decoded.size()) + " images");
 }
 
 // With room for 1 image per compute(), the frames the decoder hands out together are copied,
@@ -882,6 +903,12 @@ void check_configs() {
   VideoDecoderOp accepted(decoder);
 }
 
+// Whether the decoder auto picks says which access unit each frame came from: NVDEC does,
+// Jetson Orin's does not.
+bool names_units(Codec codec) {
+  return VideoDecoder(codec, Backend::kAuto, false).backend() == Backend::kNvcodec;
+}
+
 bool usable(Codec codec) {
   const auto any = [](const std::vector<BackendStatus>& statuses) {
     return std::any_of(statuses.begin(), statuses.end(),
@@ -910,8 +937,15 @@ int main() {
     cases.push_back({name + ": empty and undecodable", [=] { check_stream_edges(codec); }});
     cases.push_back(
         {name + ": B-frames, display order, own headers", [=] { check_reordered(codec); }});
-    cases.push_back({name + ": B-frames without pts, own headers",
-                     [=] { check_reordered_without_pts(codec); }});
+    if (names_units(codec)) {
+      cases.push_back({name + ": B-frames without pts, own headers",
+                       [=] { check_reordered_without_pts(codec, true); }});
+    } else {
+      cases.push_back({name + ": B-frames without pts, a warning",
+                       [=] { check_reordered_without_pts(codec, false); }});
+      cases.push_back({name + ": B-frames with low latency, a warning",
+                       [=] { check_reordered_low_latency(codec); }});
+    }
     cases.push_back({name + ": end of stream", [=] { check_end_of_stream(codec); }});
     cases.push_back(
         {name + ": images beyond one compute's room held", [=] { check_held_images(codec); }});
