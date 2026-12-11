@@ -155,8 +155,7 @@ class FakeDecoder final : public detail::DecoderBackend {
   }
   ~FakeDecoder() override { cudaFree(memory_); }
   void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, bool gives_frame,
-              cudaStream_t stream,
-              const detail::FrameSink& sink) override {
+              cudaStream_t stream, const detail::FrameSink& sink) override {
     behave(fakes().decode, "fake decoder");
     fakes().gives_frame = gives_frame;
     // As a decoder does: no frame for parameter sets alone, nor for a RASL picture after the CRA

@@ -68,8 +68,8 @@ class DecoderBackend {
   // alone, or a RASL picture after the random access picture it follows), so as not to wait for
   // one.
   // @throws std::runtime_error on failure.
-  virtual void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id,
-                      bool gives_frame, cudaStream_t stream, const FrameSink& sink) = 0;
+  virtual void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, bool gives_frame,
+                      cudaStream_t stream, const FrameSink& sink) = 0;
   // Ends the stream: calls `sink` for every frame still held. The backend is not used after it.
   virtual void flush(cudaStream_t stream, const FrameSink& sink) = 0;
   // Whether each frame comes with the id of its own access unit. Otherwise the ids come in the

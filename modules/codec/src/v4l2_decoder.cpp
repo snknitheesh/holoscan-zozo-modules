@@ -166,8 +166,7 @@ class V4l2Decoder final : public DecoderBackend {
   ~V4l2Decoder() override { release(); }
 
   void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, bool gives_frame,
-              cudaStream_t stream,
-              const FrameSink& sink) override {
+              cudaStream_t stream, const FrameSink& sink) override {
     if (access_unit.size() > coded_buffers_.front().planes[0].length) {
       throw std::runtime_error("v4l2 decoder: an access unit of " +
                                std::to_string(access_unit.size()) + " bytes exceeds the " +
