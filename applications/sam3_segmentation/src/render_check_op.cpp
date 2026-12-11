@@ -41,11 +41,11 @@ holoscan::Contract RenderCheckOp::contract() const {
 
 holoscan::expected<void, holoscan::Error> RenderCheckOp::compute(
     holoscan::ExecutionContext& context) {
-  auto sample = frame.receive();
+  auto sample = frame.selected_sample();
   if (!sample) {
     return holoscan::make_unexpected(std::move(sample).error());
   }
-  const holoscan::schema::ImageT& image = sample->data;
+  const holoscan::schema::ImageT& image = sample->data();
   const std::size_t bytes = static_cast<std::size_t>(config_.width) * config_.height * 4U;
   if (!image.data || image.encoding != holoscan::schema::ImageEncoding_RGBA8 ||
       static_cast<std::size_t>(image.data->nbytes()) != bytes) {

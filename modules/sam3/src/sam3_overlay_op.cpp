@@ -181,11 +181,11 @@ holoscan::Contract Sam3OverlayOp::contract() const {
 
 holoscan::expected<void, holoscan::Error> Sam3OverlayOp::compute(
     holoscan::ExecutionContext& context) {
-  auto count_sample = count.receive();
-  auto labels_sample = labels.receive();
-  auto scores_sample = scores.receive();
-  auto boxes_sample = boxes.receive();
-  auto prompt_ids_sample = prompt_ids.receive();
+  auto count_sample = count.selected_sample();
+  auto labels_sample = labels.selected_sample();
+  auto scores_sample = scores.selected_sample();
+  auto boxes_sample = boxes.selected_sample();
+  auto prompt_ids_sample = prompt_ids.selected_sample();
   if (!count_sample) return holoscan::make_unexpected(std::move(count_sample).error());
   if (!labels_sample) return holoscan::make_unexpected(std::move(labels_sample).error());
   if (!scores_sample) return holoscan::make_unexpected(std::move(scores_sample).error());
@@ -193,7 +193,7 @@ holoscan::expected<void, holoscan::Error> Sam3OverlayOp::compute(
   if (!prompt_ids_sample) return holoscan::make_unexpected(std::move(prompt_ids_sample).error());
 
   // The label image, colored on the GPU where it is.
-  const holoscan::Tensor& label_image = labels_sample->data;
+  const holoscan::Tensor& label_image = labels_sample->data();
   const std::span<const std::int64_t> label_shape = label_image.shape_span();
   const DLDataType label_type = label_image.dtype();
   if (label_type.code != kDLUInt || label_type.bits != 16U || label_type.lanes != 1U ||
@@ -262,10 +262,10 @@ holoscan::expected<void, holoscan::Error> Sam3OverlayOp::compute(
   const std::array<std::int64_t, 1> row_shape{capacity};
   Result fetched_all;
   for (auto fetched :
-       {fetch_async(count_sample->data, one, stream, counted),
-        fetch_async(scores_sample->data, row_shape, stream, scores_host),
-        fetch_async(boxes_sample->data, box_shape, stream, boxes_host),
-        fetch_async(prompt_ids_sample->data, row_shape, stream, prompt_ids_host)}) {
+       {fetch_async(count_sample->data(), one, stream, counted),
+        fetch_async(scores_sample->data(), row_shape, stream, scores_host),
+        fetch_async(boxes_sample->data(), box_shape, stream, boxes_host),
+        fetch_async(prompt_ids_sample->data(), row_shape, stream, prompt_ids_host)}) {
     if (!fetched && fetched_all) {
       fetched_all = std::move(fetched);
     }
@@ -286,14 +286,14 @@ holoscan::expected<void, holoscan::Error> Sam3OverlayOp::compute(
   // The image's capture time and frame id, so HoloViz draws these layers over
   // their own image. The inputs have a capture time: OnAligned pairs them by
   // it.
-  const holoscan::EmitOptions emit = holoscan::sensor_io::derive_from(*count_sample);
+  const holoscan::EmitOptions emit = holoscan::sensor_io::derive_from(count_sample->metadata());
 
   // The names of the prompts these instances are from: those the segmenter
   // recorded for this image, once it has taken any from the control.
   std::vector<std::string> names = config_.prompt_names;
   if (config_.prompt_control) {
     if (auto prompts =
-            config_.prompt_control->prompts_at(count_sample->metadata.capture_timestamp_ns)) {
+            config_.prompt_control->prompts_at(count_sample->metadata().capture_timestamp_ns)) {
       names.clear();
       for (const Sam3Prompt& prompt : *prompts) {
         names.push_back(display_name(prompt));

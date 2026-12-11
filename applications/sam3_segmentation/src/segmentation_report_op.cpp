@@ -222,12 +222,12 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::compute(
 
 holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
     holoscan::ExecutionContext& context) {
-  auto count_sample = count.receive();
-  auto masks_sample = masks.receive();
-  auto labels_sample = labels.receive();
-  auto scores_sample = scores.receive();
-  auto boxes_sample = boxes.receive();
-  auto prompt_ids_sample = prompt_ids.receive();
+  auto count_sample = count.selected_sample();
+  auto masks_sample = masks.selected_sample();
+  auto labels_sample = labels.selected_sample();
+  auto scores_sample = scores.selected_sample();
+  auto boxes_sample = boxes.selected_sample();
+  auto prompt_ids_sample = prompt_ids.selected_sample();
   if (!count_sample) return holoscan::make_unexpected(std::move(count_sample).error());
   if (!masks_sample) return holoscan::make_unexpected(std::move(masks_sample).error());
   if (!labels_sample) return holoscan::make_unexpected(std::move(labels_sample).error());
@@ -236,9 +236,9 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
   if (!prompt_ids_sample) return holoscan::make_unexpected(std::move(prompt_ids_sample).error());
   // In real time a source sends its last frame again until it is reported
   // (image_sources.hpp): a frame already reported is passed over.
-  if (config_.realtime && seen_ != 0 && count_sample->metadata.frame_id <= last_frame_id_) {
+  if (config_.realtime && seen_ != 0 && count_sample->metadata().frame_id <= last_frame_id_) {
     if (needs_image()) {
-      if (auto frame = image.receive(); !frame) {
+      if (auto frame = image.selected_sample(); !frame) {
         return holoscan::make_unexpected(std::move(frame).error());
       }
     }
@@ -251,11 +251,11 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
   // it before they reuse what was copied. Without one, every copy completes
   // before it returns.
   cudaStream_t stream = context.cuda_stream().get();
-  const holoscan::Tensor& label_image = labels_sample->data;
-  const holoscan::Tensor& mask_planes = masks_sample->data;
+  const holoscan::Tensor& label_image = labels_sample->data();
+  const holoscan::Tensor& mask_planes = masks_sample->data();
   const std::span<const std::int64_t> label_shape = label_image.shape_span();
   const std::span<const std::int64_t> mask_shape = mask_planes.shape_span();
-  const std::span<const std::int64_t> count_shape = count_sample->data.shape_span();
+  const std::span<const std::int64_t> count_shape = count_sample->data().shape_span();
   if (label_shape.size() != 2 || mask_shape.size() != 3 || count_shape.size() != 1 ||
       count_shape[0] != 1) {
     return holoscan::make_unexpected(invalid("unexpected instance tensors"));
@@ -270,13 +270,14 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
 
   // The instances, then the masks, labels and image the settings read, to
   // pinned memory on the stream.
-  if (auto copied = fetch_async<std::int32_t>(count_sample->data, stream, count_); !copied) {
+  if (auto copied = fetch_async<std::int32_t>(count_sample->data(), stream, count_); !copied) {
     return copied;
   }
   if (reads_instances) {
-    for (auto copied : {fetch_async<float>(scores_sample->data, stream, scores_),
-                        fetch_async<float>(boxes_sample->data, stream, boxes_),
-                        fetch_async<std::int32_t>(prompt_ids_sample->data, stream, prompt_ids_)}) {
+    for (auto copied :
+         {fetch_async<float>(scores_sample->data(), stream, scores_),
+          fetch_async<float>(boxes_sample->data(), stream, boxes_),
+          fetch_async<std::int32_t>(prompt_ids_sample->data(), stream, prompt_ids_)}) {
       if (!copied) {
         return copied;
       }
@@ -303,20 +304,20 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
   }
   std::optional<PixelFormat> format;
   if (needs_image()) {
-    auto frame = image.receive();
+    auto frame = image.selected_sample();
     if (!frame) {
       return holoscan::make_unexpected(std::move(frame).error());
     }
-    format = pixel_format(frame->data.encoding);
-    if (!format || !frame->data.data) {
+    format = pixel_format(frame->data().encoding);
+    if (!format || !frame->data().data) {
       return holoscan::make_unexpected(
           invalid("can check only RGB8, BGR8, RGBA8 and BGRA8 images"));
     }
-    const std::span<const std::int64_t> image_shape = frame->data.data->shape_span();
+    const std::span<const std::int64_t> image_shape = frame->data().data->shape_span();
     if (image_shape.size() != 3 || image_shape[0] != height || image_shape[1] != width) {
       return holoscan::make_unexpected(invalid("the instances and their image differ in size"));
     }
-    if (auto copied = fetch_async<std::uint8_t>(*frame->data.data, stream, pixels_); !copied) {
+    if (auto copied = fetch_async<std::uint8_t>(*frame->data().data, stream, pixels_); !copied) {
       return copied;
     }
     more = true;
@@ -330,7 +331,7 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
     }
   }
   SegmentationReport& report = *config_.report;
-  const holoscan::SampleMetadata& metadata = count_sample->metadata;
+  const holoscan::SampleMetadata& metadata = count_sample->metadata();
   if (auto now = context.clock().now();
       now && metadata.source_clock_id.valid() && now->clock_id == metadata.source_clock_id) {
     report.latencies_ms.push_back(
