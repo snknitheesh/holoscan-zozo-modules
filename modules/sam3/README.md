@@ -155,7 +155,7 @@ images still on their way when the prompts changed, and `Sam3OverlayOp` names in
 
 | Operator | Waits | Copies |
 | --- | --- | --- |
-| `Sam3SegmentationOp` | None for images in GPU memory. Pinned host images: none, or one `cudaStreamSynchronize` when their memory cannot be held by the stream. Pageable host images: one wait for their producer | Host images: one copy to the GPU through a staging buffer, logged once per run. At the first image and at each prompt change: one `cudaStreamSynchronize` and one upload of the prompts, from pinned memory on the image's stream |
+| `Sam3SegmentationOp` | None for images in GPU memory. Pinned host images: one `cudaStreamSynchronize` after their copy, unless the stream can hold their memory until then; with SDK 5.1 it cannot for pinned images from the runtime's pool or imported through DLPack, so they wait. Pageable host images: one wait for their producer. The first host image, or a larger one, waits for its staging buffer's allocation | Host images: one copy to the GPU through a staging buffer, logged once per run. At the first image and at each prompt change: one `cudaStreamSynchronize` and one upload of the prompts, from pinned memory on the image's stream. The buffers for the prompts are allocated in `start()`; a change to more prompts than before also waits for their allocation |
 | `Sam3OverlayOp` | One `cudaStreamSynchronize` | The count, scores, boxes and prompt ids to pinned host memory, about 25 bytes per instance slot |
 
 ## What it computes

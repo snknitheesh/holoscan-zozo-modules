@@ -75,7 +75,11 @@ std::filesystem::path g_directory;
 
 constexpr std::size_t kCaptureCapacity = 8;
 
-enum class Memory { kDevice, kHost, kPinned };
+// kPinned is pinned memory imported through DLPack; kPoolPinned is pinned
+// memory the harness stages from the runtime's pool, as an upstream operator's
+// pinned output arrives. With SDK 5.1 neither takes a deallocation stream, so
+// the operator waits for the copy of either.
+enum class Memory { kDevice, kHost, kPinned, kPoolPinned };
 
 // A uint8 tensor holding `bytes`: in plain host memory, or copied into pinned
 // host or GPU memory.
@@ -111,7 +115,7 @@ std::shared_ptr<holoscan::Tensor> image_tensor(std::vector<std::uint8_t> bytes,
   storage->bytes = std::move(bytes);
   void* data = storage->bytes.data();
   DLDeviceType type = kDLCPU;
-  if (memory == Memory::kPinned) {
+  if (memory == Memory::kPinned || memory == Memory::kPoolPinned) {
     if (cudaMallocHost(&storage->pinned, storage->bytes.size()) != cudaSuccess) {
       throw std::runtime_error("cudaMallocHost failed");
     }
@@ -185,14 +189,15 @@ Sam3SegmentationConfig stub_config(StubShape shape = g_shape) {
       .fp16 = false};
 }
 
-// The harness stages the images in GPU memory, `max_bytes` for the largest.
+// The harness stages the images in the runtime's pool, in GPU or pinned host
+// memory, `max_bytes` for the largest.
 template <typename Harness>
-void stage_on_gpu(Harness& h, std::uint64_t max_bytes) {
+void stage_in_pool(Harness& h, std::uint64_t max_bytes, holoscan::MemoryKind memory) {
   h.input_source_tensor_spec("image",
                              holoscan::TensorOutputSpec{
                                  .representation =
                                      holoscan::TensorRepresentation{
-                                         .memory_kind = holoscan::MemoryKind::kCudaDevice,
+                                         .memory_kind = memory,
                                          .dtype = DLDataType{kDLUInt, 8, 1},
                                          .rank = 3U,
                                          .strides = holoscan::TensorStridePolicy::kContiguousOnly,
@@ -200,7 +205,9 @@ void stage_on_gpu(Harness& h, std::uint64_t max_bytes) {
                                  .bounds = holoscan::tensor_bounds(max_bytes),
                                  .storage = holoscan::TensorOutputStorage::kRuntimePool,
                              });
-  h.input_source_device("image", holoscan::DeviceId{0});
+  if (memory == holoscan::MemoryKind::kCudaDevice) {
+    h.input_source_device("image", holoscan::DeviceId{0});
+  }
 }
 
 // The outputs `config` declares.
@@ -355,7 +362,9 @@ void check_frames(Sam3SegmentationConfig config, PixelFormat format, Memory memo
         max_bytes, static_cast<std::uint64_t>(width) * height * channels(format));
   }
   if (memory == Memory::kDevice) {
-    stage_on_gpu(h, max_bytes);
+    stage_in_pool(h, max_bytes, holoscan::MemoryKind::kCudaDevice);
+  } else if (memory == Memory::kPoolPinned) {
+    stage_in_pool(h, max_bytes, holoscan::MemoryKind::kPinnedHost);
   }
   declare_outputs(h, config);
   const auto result = h.run();
@@ -661,6 +670,11 @@ int main(int argc, char** argv) {
       {"RGBA8 from pinned memory, tall",
        [] {
          s3::check_frames(s3::stub_config(), PixelFormat::kRgba8, Memory::kPinned, {{333, 500}});
+       }},
+      {"RGB8 from pinned memory of the runtime's pool",
+       [] {
+         s3::check_frames(s3::stub_config(), PixelFormat::kRgb8, Memory::kPoolPinned,
+                          {{640, 480}, {333, 500}});
        }},
       {"BGRA8 without the masks output",
        [] {
