@@ -970,8 +970,8 @@ int execute(const Options& opts, SignalDomain& signals) {
                 << std::flush;
     }
     const auto now = std::chrono::steady_clock::now();
-    if (const std::uint32_t reported = report->frames.load(); reported != seen) {
-      seen = reported;
+    if (const std::uint32_t frames_now = report->frames.load(); frames_now != seen) {
+      seen = frames_now;
       last_progress = now;
     } else if (!opts.interactive &&
                now - last_progress >= (seen == 0 ? startup_patience : patience)) {
