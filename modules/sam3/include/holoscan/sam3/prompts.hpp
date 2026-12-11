@@ -146,6 +146,8 @@ class Sam3PromptControl {
   // The prompts set last and how many times set() has succeeded; 0 and no
   // prompts before the first.
   [[nodiscard]] std::pair<std::uint64_t, std::vector<Sam3Prompt>> latest() const;
+  // How many times set() has succeeded, without copying the prompts.
+  [[nodiscard]] std::uint64_t generation() const;
 
   // The prompts the operator segmented the image captured at `capture_ns`
   // with (its capture timestamp, SampleMetadata::capture_timestamp_ns): those

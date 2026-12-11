@@ -567,10 +567,13 @@ void check_rejects_settings() {
   VERIFY(test::throws<std::invalid_argument>([&] { control.set({}); }));
   VERIFY(test::throws<std::invalid_argument>([&] { control.set({{.text = "green"}}); }));
   VERIFY(control.latest().first == 0 && control.latest().second.empty());
+  VERIFY(control.generation() == 0);
   control.set({{.text = "blue"}});
   VERIFY(control.latest().first == 1 && control.latest().second.size() == 1);
+  VERIFY(control.generation() == 1);
   VERIFY(test::throws<std::invalid_argument>([&] { control.set({{.text = "green"}}); }));
   VERIFY(control.latest().first == 1 && control.latest().second[0].text == "blue");
+  VERIFY(control.generation() == 1);
 }
 
 #if HOLOSCAN_SAM3_TEST_OVERLAY

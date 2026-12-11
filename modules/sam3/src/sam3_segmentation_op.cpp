@@ -329,7 +329,8 @@ Sam3SegmentationOp::Sam3SegmentationOp(Sam3SegmentationConfig config) : config_(
 Sam3SegmentationOp::~Sam3SegmentationOp() { release(); }
 
 void Sam3SegmentationOp::poll_control() {
-  if (!config_.prompt_control) {
+  // Each image asks; the prompts are copied only when they changed.
+  if (!config_.prompt_control || config_.prompt_control->generation() == control_generation_) {
     return;
   }
   auto [generation, prompts] = config_.prompt_control->latest();

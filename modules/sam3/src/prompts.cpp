@@ -248,6 +248,11 @@ std::pair<std::uint64_t, std::vector<Sam3Prompt>> Sam3PromptControl::latest() co
   return {generation_, prompts_};
 }
 
+std::uint64_t Sam3PromptControl::generation() const {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  return generation_;
+}
+
 std::optional<std::vector<Sam3Prompt>> Sam3PromptControl::prompts_at(
     std::int64_t capture_ns) const {
   const std::lock_guard<std::mutex> lock(mutex_);
