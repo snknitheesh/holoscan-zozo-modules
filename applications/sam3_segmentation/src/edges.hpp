@@ -44,15 +44,24 @@ inline holoscan::ConnectionOptions newest() {
 // prompts, FP32 engines or a slower power mode take longer and need more.
 inline constexpr std::chrono::milliseconds kDefaultPairingLatency{600};
 
+// The fastest source the pairing edges keep every frame of within the bound:
+// 60 frames a second, the rate the demo assumes for a camera.
+inline constexpr std::chrono::nanoseconds kFastestPairedPeriod{16'666'667};
+
+// The longest --pairing-latency-ms: 240 frames of a 60 frame/s source.
+inline constexpr std::chrono::milliseconds kMaxPairingLatency{4000};
+
 // The frames a pairing edge keeps for a source with `period` between frames:
-// those captured within `latency`, at least 4 and at most 32. A source faster
-// than 32 frames in that time pairs only images whose instances come within
-// 32 of its periods; one further behind costs a skipped pair, not a stall.
+// those captured within `latency`, at least 4. A source faster than 60 frames
+// a second keeps as many as one at 60 would, and at least 32, so it pairs only
+// images whose instances come within that many of its periods; one further
+// behind costs a skipped pair, not a stall.
 inline std::uint32_t pairing_depth(std::chrono::nanoseconds period,
                                    std::chrono::nanoseconds latency) {
+  const std::int64_t most = std::max<std::int64_t>(32, latency / kFastestPairedPeriod + 1);
   const std::int64_t periods =
-      period > std::chrono::nanoseconds::zero() ? latency / period + 1 : 32;
-  return static_cast<std::uint32_t>(std::clamp<std::int64_t>(periods, 4, 32));
+      period > std::chrono::nanoseconds::zero() ? latency / period + 1 : most;
+  return static_cast<std::uint32_t>(std::clamp<std::int64_t>(periods, 4, most));
 }
 
 // The newest frames, for a consumer that pairs a frame with its instances by

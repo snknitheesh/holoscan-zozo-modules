@@ -355,7 +355,7 @@ void usage(const char* argv0) {
          "  --render-file FILE         Offscreen: write the newest rendered frame as a PPM\n"
          "  --pairing-latency-ms N     In real time and on the display, the longest from an\n"
          "                             image's capture to its instances that still pairs\n"
-         "                             them, 1..60000 ms (default: 600; raise it for many\n"
+         "                             them, 1..4000 ms (default: 600; raise it for many\n"
          "                             prompts, FP32 engines or a slow GPU)\n"
          "  --compile-only true|false  Build and check the graph without running it\n"
          "  --timeout-seconds N        Fail when no result arrives for N seconds plus two\n"
@@ -483,8 +483,9 @@ void validate(Options& opts) {
         "--period-ms must be 1..1000, and --timeout-seconds and --startup-timeout-seconds "
         "positive");
   }
-  if (opts.pairing_latency_ms == 0 || opts.pairing_latency_ms > 60000) {
-    throw std::invalid_argument("--pairing-latency-ms must be 1..60000");
+  if (opts.pairing_latency_ms == 0 || opts.pairing_latency_ms > app::kMaxPairingLatency.count()) {
+    throw std::invalid_argument("--pairing-latency-ms must be 1.." +
+                                std::to_string(app::kMaxPairingLatency.count()));
   }
   if (opts.workspace_mib < 16 || opts.workspace_mib > 65536) {
     throw std::invalid_argument("--workspace-mib must be 16..65536");

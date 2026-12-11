@@ -24,6 +24,11 @@ add_executable(sam3_segmentation_make_test_images make_test_images.cpp)
 target_link_libraries(sam3_segmentation_make_test_images PRIVATE sam3_segmentation_ops CUDA::nvjpeg)
 add_library(sam3_segmentation_spawn_thread_preload SHARED spawn_thread_preload.cpp)
 
+# The frames each pairing edge keeps for a source's period and the pairing bound.
+add_executable(sam3_segmentation_edges edges_test.cpp)
+target_link_libraries(sam3_segmentation_edges PRIVATE sam3_segmentation_ops)
+add_test(NAME sam3_segmentation_edges COMMAND sam3_segmentation_edges)
+
 # Runs the demo through run_and_match.cmake, which checks its exit status as well as its
 # output: sam3_app_test(<name> <exit status> <output regex> <arguments>...). It runs in
 # this directory, where `--model stub` writes the stub model to sam3_stub/ and its engines
@@ -256,6 +261,9 @@ sam3_app_test(sam3_app_rejects_small_frames 2 "^error: synthetic images are" ${_
 sam3_app_test(sam3_app_rejects_zero_period 2 "^error: --period-ms" ${_stub} --period-ms 0)
 sam3_app_test(sam3_app_rejects_pairing_latency 2 "^error: --pairing-latency-ms"
   ${_stub} --pairing-latency-ms 0
+)
+sam3_app_test(sam3_app_rejects_long_pairing_latency 2 "^error: --pairing-latency-ms must be 1..4000"
+  ${_stub} --pairing-latency-ms 4001
 )
 sam3_app_test(sam3_app_rejects_encoding 2 "^error: --encoding" ${_stub} --encoding mono8)
 sam3_app_test(sam3_app_rejects_interactive_verify 2 "^error: --interactive changes"

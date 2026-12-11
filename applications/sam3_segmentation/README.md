@@ -123,10 +123,12 @@ source sending a frame only when the one before is done, and the whole graph run
 every edge keeps only the newest sample, so the segmenter takes the newest frame and never waits
 for a slower consumer, and frames that came while it was busy are skipped and counted. The edges
 that pair an image with its instances by capture time keep the frames of the last
-`--pairing-latency-ms` (600 by default, 4 to 32 frames), enough for SAM 3 with three FP16 prompts
-on a Jetson Orin, about 410 ms per image; instances that come later than that are not paired with
-their image, so raise it for more prompts, FP32 engines or a slower GPU. A source in real time
-sends its last frame again until it is reported, as a frame may be lost on the way.
+`--pairing-latency-ms` (600 by default, up to 4000), enough for SAM 3 with three FP16 prompts on a
+Jetson Orin, about 410 ms per image; instances that come later than that are not paired with their
+image, so raise it for more prompts, FP32 engines or a slower GPU. They keep at least 4 frames, and
+at most what a 60 frame/s source captures in that time (at least 32): a faster source pairs only
+within that many of its frames. A source in real time sends its last frame again until it is
+reported, as a frame may be lost on the way.
 
 ### CPU waits and copies per image
 
