@@ -73,6 +73,13 @@ sam3_app_test(sam3_app_small 0 "reference: checked=10 ${_checked}"
 sam3_app_test(sam3_app_large 0 "reference: checked=5 ${_checked}"
   ${_stub} --count 5 --width 1920 --height 1080
 )
+# One side given: the other keeps its default, and the outputs fit both.
+sam3_app_test(sam3_app_wide 0 "reference: checked=3 ${_checked}"
+  ${_stub} --count 3 --width 2560
+)
+sam3_app_test(sam3_app_tall 0 "reference: checked=3 ${_checked}"
+  ${_stub} --count 3 --height 1440
+)
 sam3_app_test(sam3_app_box_prompt 0 "prompts=3 instances=30 .*reference: checked=10 ${_checked}"
   ${_stub} --count 10 --box-on triangle
 )
@@ -86,6 +93,8 @@ set_tests_properties(
   sam3_app_bgra8_tall
   sam3_app_small
   sam3_app_large
+  sam3_app_wide
+  sam3_app_tall
   sam3_app_box_prompt
   sam3_app_one_slot
   PROPERTIES FIXTURES_REQUIRED sam3_stub

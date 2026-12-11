@@ -446,9 +446,10 @@ s3::Sam3SegmentationConfig segmenter_config(const Options& opts) {
       config.max_width = std::max(config.max_width, info.width);
       config.max_height = std::max(config.max_height, info.height);
     }
-  } else if (opts.width && opts.height) {
-    config.max_width = std::max(config.max_width, *opts.width);
-    config.max_height = std::max(config.max_height, *opts.height);
+  } else {
+    // The frames' size, whether --width and --height give one side, both or neither.
+    config.max_width = std::max(config.max_width, frame_width(opts));
+    config.max_height = std::max(config.max_height, frame_height(opts));
   }
   return config;
 }
