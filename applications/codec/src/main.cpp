@@ -56,7 +56,6 @@ namespace viz = holoscan::visualization;
 constexpr std::string_view kAppName = "codec_demo";
 
 enum class Display { kAuto, kWindow, kOffscreen, kNone };
-enum class Workers { kDefault, kOne, kAuto };
 
 // The demo opts in to auto, so that it runs on every platform the module does.
 hc::EncoderSettings default_settings() {
@@ -79,8 +78,6 @@ struct Options {
   std::uint32_t timeout_seconds{60};
   // Frames per measurement of the --benchmark mode; 0 runs the graph instead.
   std::uint32_t benchmark{0};
-  // One worker for a finite run, the automatic partitioning for an endless one, by default.
-  Workers workers{Workers::kDefault};
   bool compile_only{false};
   bool help{false};
 };
@@ -175,11 +172,6 @@ Options parse_args(int argc, char** argv) {
       opts.benchmark = parse_number<std::uint32_t>(value, option);
     } else if (option == "--timeout-seconds") {
       opts.timeout_seconds = parse_number<std::uint32_t>(value, option);
-    } else if (option == "--workers") {
-      if (value != "one" && value != "auto") {
-        throw std::invalid_argument("--workers must be one or auto");
-      }
-      opts.workers = value == "one" ? Workers::kOne : Workers::kAuto;
     } else if (option == "--compile-only") {
       if (value != "true" && value != "false") {
         throw std::invalid_argument("--compile-only requires true or false");
@@ -222,9 +214,6 @@ void usage(const char* argv0) {
          "  --min-psnr DB              Fail on a decoded frame below this PSNR (default: 0, off)\n"
          "  --timeout-seconds N        Fail when no frame comes for N seconds (default: 60)\n"
          "Graph:\n"
-         "  --workers one|auto         One worker for the frames (and one for HoloViz), or the\n"
-         "                             automatic partitioning (default: one with --count, auto\n"
-         "                             without)\n"
          "  --compile-only true|false  Build and check the graph, print its workers, and exit\n"
          "Benchmark:\n"
          "  --benchmark N              Instead of the graph, time N frames of encoding and\n"
@@ -341,22 +330,12 @@ int execute(const Options& opts, SignalDomain& signals) {
               << *required << '\n';
     return 1;
   }
-  const std::uint32_t frames = opts.count.value_or(0);
   // A finite run checks every frame and ends the stream after the last, so that a decoder without
-  // low latency hands out the frames it still holds; an endless one runs in real time.
-  const bool finite = frames != 0;
+  // low latency hands out the frames it still holds; an endless one (0) runs in real time.
+  const std::uint32_t frames = opts.count.value_or(0);
   const std::uint32_t in_flight = opts.settings.low_latency ? kInFlight : kInFlightReordering;
   auto report = std::make_shared<app::CodecReport>();
   const bool render = opts.display != Display::kNone;
-  // A finite run's frames on one worker: with a worker per operator, a producer can run while its
-  // consumer's lossless queue is full, and fail on the refused emit. HoloViz and the render check
-  // then run on a second worker: their edges drop their oldest sample and hold nothing back, and
-  // with HoloViz's offscreen output on the frames' worker, the SDK 5.0 sometimes crashes as it
-  // tears a correct run down (a segmentation fault recording a CUDA event on that worker). An
-  // endless run, which mostly shows a window, keeps the automatic partitioning; the source's
-  // pacing keeps it lossless.
-  const bool one_worker =
-      opts.workers == Workers::kOne || (opts.workers == Workers::kDefault && finite);
 
   holoscan::Graph graph{std::string(kAppName)};
   auto source = graph.op<app::TestSourceOp>(
@@ -393,9 +372,6 @@ int execute(const Options& opts, SignalDomain& signals) {
   // decode the next, and a frame the report never sees would hold the source back for good. In
   // real time the source skips a tick instead while the chain is behind (on a slow decoder, for
   // example), so no queue fills and no emit is refused.
-  if (one_worker) {
-    graph.partition(std::string(kAppName)).add(source, encoder, decoder, reporter);
-  }
   graph.add_flow(source->image, encoder->image, lossless(in_flight));
   graph.add_flow(encoder->bitstream, decoder->bitstream, lossless(in_flight));
   graph.add_flow(encoder->bitstream, reporter->bitstream, lossless(in_flight));
@@ -430,11 +406,6 @@ int execute(const Options& opts, SignalDomain& signals) {
         graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
                                  viz::HolovizOpOptions{.trigger = viz::LayerTrigger{0},
                                                        .max_input_age = max_input_age});
-    std::optional<holoscan::PartitionHandle> display;
-    if (one_worker) {
-      display.emplace(graph.partition("display"));
-      display->add(visualizer);
-    }
     graph.add_flow(decoder->image, visualizer->image_layer_input(0), newest());
     // HoloViz shows the newest original no newer than the decoded frame: keep a few, so that the
     // decoded frame's own original is still there when it arrives.
@@ -447,10 +418,13 @@ int execute(const Options& opts, SignalDomain& signals) {
                                                  .height = opts.height,
                                                  .min_psnr = std::max(opts.min_psnr - 3.0, 20.0),
                                                  .image_file = opts.render_file});
-      if (display) display->add(checker);
       graph.add_flow(visualizer->output(), checker->rendered, newest());
     }
   }
+  // Every operator on one worker, in every mode: with a worker per operator a producer can run
+  // while its consumer's lossless queue is full and fail on the refused emit, and HoloViz would
+  // pair a decoded frame with whichever original was newest when its own worker ran.
+  graph.partition(std::string(kAppName)).include_all();
   graph.set_default_clock(graph.add_clock<holoscan::RealtimeClock>("clock"));
 
   // GPU outputs are on device 0.
