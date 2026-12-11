@@ -89,12 +89,11 @@ edges; the other display edges keep the newest only.
 
 `ctest` in the build folder runs the demo with H.265 at a constant QP, with H.264 at a constant
 bitrate on an odd frame size, with a decoder that holds frames back (`--low-latency false`), and
-offscreen with every rendered frame checked, also with a camera faster than the chain; checks
-that every graph, headless, offscreen or in a window, compiles to one worker; runs the benchmark on
-`auto`'s backend and on `v4l2`, and checks that in a CI lane a benchmark that cannot run
-fails; and checks that bad options are refused. Every test needs the
-NVIDIA driver (the demo links `libcuda`). Those that run frames also need a GPU with the video
-engines, or Jetson Orin: without one the demo exits 77 and the test is skipped, except in CI,
-where it fails, as does a run or benchmark whose `auto` picks another backend than the lane's
-(the `v4l2` benchmark is skipped where `v4l2` is not the lane's backend). The compile-only and bad-option tests run no
-frames and need no video engine.
+offscreen with every rendered frame checked, also with a camera faster than the chain; checks that
+every graph, headless, offscreen or in a window, compiles to one worker; runs the benchmark on
+`auto`'s backend and on `v4l2`, and checks that in a CI lane a benchmark that cannot run fails; and
+checks that bad options are refused. Every test needs the NVIDIA driver (the demo links `libcuda`).
+Those that run frames also need a GPU with the video engines, or Jetson Orin: without one the demo
+exits 77 and the test is skipped, except in CI, where it fails, as does a run or benchmark whose
+`auto` picks another backend than the lane's (the `v4l2` benchmark is skipped where `v4l2` is not
+the lane's backend). The compile-only and bad-option tests run no frames and need no video engine.
