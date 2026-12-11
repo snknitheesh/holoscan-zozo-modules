@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <unistd.h>
+
+#include <cstdio>
 #include <exception>
 #include <functional>
 #include <iostream>
@@ -50,6 +53,47 @@ inline int run(const std::vector<TestCase>& cases) {
   std::cout << (failures() == 0 ? "all passed" : std::to_string(failures()) + " check(s) failed")
             << '\n';
   return failures() == 0 ? 0 : 1;
+}
+
+// What `body` writes to standard output and standard error (the SDK's log among it), which is
+// also passed on to standard output once it returns.
+inline std::string output_of(const std::function<void()>& body) {
+  std::cout.flush();
+  std::cerr.flush();
+  std::fflush(nullptr);
+  std::FILE* file = std::tmpfile();
+  if (file == nullptr) {
+    body();
+    return {};
+  }
+  const int out = ::dup(1);
+  const int err = ::dup(2);
+  ::dup2(::fileno(file), 1);
+  ::dup2(::fileno(file), 2);
+  const auto restore = [&] {
+    std::cout.flush();
+    std::cerr.flush();
+    std::fflush(nullptr);
+    ::dup2(out, 1);
+    ::dup2(err, 2);
+    ::close(out);
+    ::close(err);
+  };
+  try {
+    body();
+  } catch (...) {
+    restore();
+    std::fclose(file);
+    throw;
+  }
+  restore();
+  std::string text;
+  std::rewind(file);
+  for (int c = std::fgetc(file); c != EOF; c = std::fgetc(file))
+    text.push_back(static_cast<char>(c));
+  std::fclose(file);
+  std::cout << text;
+  return text;
 }
 
 template <typename Exception, typename Body>

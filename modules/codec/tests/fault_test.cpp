@@ -687,6 +687,52 @@ void check_held_image_wait() {
              std::to_string(hung_gpu().unbounded_waits) + " waits without a deadline");
 }
 
+// Access unit `index` of a stream of keyframes, with its own pts and header.
+schema::EncodedVideoFrameT numbered_unit(std::int64_t index, std::int64_t pts) {
+  schema::EncodedVideoFrameT unit = unit_message();
+  unit.header = std::make_shared<holoscan::schema::HeaderT>(*unit.header);
+  unit.header->device_sequence = static_cast<std::uint32_t>(index + 1);
+  unit.pts = pts;
+  return unit;
+}
+
+// The device_sequence of each image a decoder run emitted, or nothing when it failed.
+std::vector<std::uint32_t> sequences(const std::vector<schema::EncodedVideoFrameT>& units,
+                                     const VideoDecoderConfig& config, std::string* log) {
+  auto decoder = holoscan::testing::create_operator_test<VideoDecoderOp>(config);
+  for (const auto& unit : units) decoder.push("bitstream", unit);
+  decoder.output_device("image", holoscan::DeviceId{0});
+  decoder.capture_snapshot<holoscan::schema::ImageT>("image");
+  std::vector<std::uint32_t> result;
+  const std::string text = test::output_of([&] {
+    const auto decoded = decoder.run();
+    VERIFY_MSG(decoded.ok(), decoded.describe_failure());
+    if (!decoded.ok()) return;
+    for (const auto& image : decoded.snapshots<holoscan::schema::ImageT>("image")) {
+      const auto meta = image.metadata();
+      result.push_back(meta.header ? meta.header->device_sequence : 0U);
+    }
+  });
+  if (log != nullptr) *log = text;
+  return result;
+}
+
+// With low latency, an image whose pts is lower than the one before it (a stream with B-frames,
+// which Jetson Orin's decoder then hands out in decode order) makes VideoDecoderOp warn; pts that
+// only increase do not.
+void check_order_warning() {
+  reset_fakes();
+  std::vector<schema::EncodedVideoFrameT> units;
+  for (std::int64_t i = 0; i < 3; ++i) units.push_back(numbered_unit(i, 10 * i));
+  std::string log;
+  VERIFY(sequences(units, decoder_config(), &log).size() == 3);
+  VERIFY_MSG(log.find("turn low_latency off") == std::string::npos, "warned for increasing pts");
+  units = {numbered_unit(0, 0), numbered_unit(1, 30), numbered_unit(2, 10), numbered_unit(3, 20)};
+  VERIFY(sequences(units, decoder_config(), &log).size() == 4);
+  VERIFY_MSG(log.find("pts 10 came out after one with pts 30") != std::string::npos,
+             "no warning for images out of presentation order");
+}
+
 // A run that stops while the hardware is waited for stops at once, without a failure from the
 // operator: its wait gives up.
 void check_operator_stops() {
@@ -787,6 +833,7 @@ int main(int argc, char** argv) {
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"the operators bound their own stream waits", check_operator_stream_waits},
       {"the wait for a held image's emit is bounded", check_held_image_wait},
+      {"images out of presentation order with low latency warn", check_order_warning},
       {"a stopping run ends the encoder's wait", check_operator_stops},
   });
 }

@@ -96,10 +96,15 @@ With `low_latency` (the default), each image comes from the `compute()` of its o
 which needs a stream with one reference frame and no reordering, as `VideoEncoderOp` makes in its
 low-latency mode. Turn it off for other streams, such as those with B-frames from other encoders:
 their images come some access units later, in display order, each with its own access unit's
-header, and the last ones with the access unit that ends the stream. NVDEC says which access
-unit each frame came from, whatever the pts. Jetson Orin's decoder does not, so there each frame
-takes the smallest pts still waiting: the pts must increase in the order the stream shows its
-frames, as presentation times do (repeated pts are logged once). Jetson Orin's decoder gives
+header, and the last ones with the access unit that ends the stream. Left on for such a stream,
+Jetson Orin's decoder hands the images out in decode order, not display order (each still with
+its own header); `VideoDecoderOp` warns once when an image's pts is lower than the one before it.
+NVDEC says which access unit each frame came from, whatever the pts. Jetson Orin's decoder does
+not, so there each frame takes the smallest pts still waiting: the pts must increase in the order
+the stream shows its frames, as presentation times do. On Jetson Orin, the images of a stream with
+B-frames whose access units share a pts, or carry none, cannot be matched to their access units:
+every image comes out, but with any of the waiting headers. `VideoDecoderOp` warns once when access
+units waiting for their image share a pts. Jetson Orin's decoder gives
 the first images of a stream one or two access units late, then one per access unit; when a frame
 takes longer than its wait (`compute()` waits up to 200 ms for it), images come one or more
 access units late until the decoder has caught up, then on time again (`VideoDecoderOp` warns
@@ -330,7 +335,7 @@ on Jetson Orin.
 | `codec_round_trip` | GPU with NVENC/NVDEC, or Jetson Orin | On every available backend, for H.264 and H.265: PSNR per rate-control setting (the table above); parameter sets on every keyframe and keyframes exactly every GOP; every frame back once, in order, with its pts, each one access unit after the next in low-latency mode; odd sizes cropped back; a size change in one decoder; access units before the first keyframe and empty ones; the smallest size; streams with B-frames, every frame in display order with its own pts; a stream that needs more decode surfaces than the one before it; a damaged access unit; frames handed to a sink without copies, an exception from the sink, and `end_stream()`; rejected settings |
 | `codec_operators` | The same | Both operators through the SDK's operator test harness: every input encoding in host and device memory, headers, frame ids and pts carried, keyframes, the raw file, RGB8, BGRA8 and NV12 output, an odd size, a size change (a new stream, or refused), empty and undecodable access units, streams with B-frames (each image with its own header, also with every pts 0), `frames_per_stream` and `end_of_stream` (every held frame handed out), no capture time made up, a decoder's burst into a re-encoder on a default edge, images held for want of room, a backend that cannot run failing at startup, bad configuration |
 | `codec_real_data` | The same, and `HOLOSCAN_TEST_DATA` | The local recordings' RGB frames (`stereo-camera/<recording>/index.csv` and `rgb/`): every frame back with its own pts, at a mean PSNR of 37 dB or more with H.264 VBR at 8 Mbit/s, 35.5 dB with H.265 at QP 25, and 33.5 dB with H.264 CBR at 2 Mbit/s (measured on the RTX 5090: 39.9 to 42.4, 38.1 to 39.3, and 36.3 to 38.5 dB). The bounds come from the author's own recordings, which are not published, each the lowest mean measured less a margin; other recordings may need others. Skipped when the variable is unset, as in CI |
-| `codec_faults`, `codec_faults_hung_engine` | A GPU | The encoder, the decoder and both operators over fake backends: a timeout is a `DeviceTimeout` (`kTimeout` from the operators) and drops the session, a stop check ends a wait, a stopping run ends at once; damaged and late frames stay counted across sessions; a hung engine fails the start-up check within seconds, saying so, and `kAuto` picks the other backend |
+| `codec_faults`, `codec_faults_hung_engine` | A GPU | The encoder, the decoder and both operators over fake backends: a timeout is a `DeviceTimeout` (`kTimeout` from the operators) and drops the session, a stop check ends a wait, a stopping run ends at once; with low latency, images out of presentation order are warned about; damaged and late frames stay counted across sessions; a hung engine fails the start-up check within seconds, saying so, and `kAuto` picks the other backend |
 | `codec_host` | Nothing | The Annex-B reader on hand-made H.264 and H.265 streams, recovery point SEI messages, settings and their names, the test video and PSNR, the waits' deadline and stop check, the V4L2 decoder catching up after a slow frame; also built on its own from `tests/host/` by the hosted CI job |
 
 [`tests/installed_consumer/`](tests/installed_consumer/) is a separate project that uses the

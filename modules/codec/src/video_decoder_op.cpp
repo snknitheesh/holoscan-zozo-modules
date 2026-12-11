@@ -230,6 +230,10 @@ struct VideoDecoderOp::State {
   bool empty_logged{};
   bool skip_logged{};
   bool same_pts_logged{};
+  // With low latency, the pts of the stream's latest image, and whether images were seen to come
+  // out of presentation order.
+  std::optional<std::int64_t> last_pts;
+  bool order_logged{};
   bool device_input_logged{};
   std::uint64_t decoded{};
   std::uint64_t empty{};
@@ -317,6 +321,7 @@ void VideoDecoderOp::start() {
   state.decoded = 0;
   state.empty = 0;
   state.ends = 0;
+  state.last_pts.reset();
   state.late = 0;
   state.damaged = 0;
   state.held.clear();
@@ -598,6 +603,17 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
     }
     Pending source = std::move(found->second);
     state.pending.erase(found);
+    if (config_.low_latency) {
+      if (state.last_pts && source.pts < *state.last_pts && !state.order_logged) {
+        state.order_logged = true;
+        HOLOSCAN_LOG_WARN(
+            "VideoDecoderOp: an image with pts {} came out after one with pts {}: the stream "
+            "reorders its frames (B-frames), and with low_latency the decoder (Jetson Orin's) "
+            "hands them out in decode order; turn low_latency off for such streams",
+            source.pts, *state.last_pts);
+      }
+      state.last_pts = source.pts;
+    }
     if (emitted == limit && !state.held_logged) {
       state.held_logged = true;
       HOLOSCAN_LOG_WARN(
@@ -654,6 +670,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
         }
         state.decoder = std::make_unique<VideoDecoder>(codec, config_.backend, config_.low_latency);
         state.pending.clear();
+        state.last_pts.reset();
         state.width = message.width;
         state.height = message.height;
       }
@@ -692,6 +709,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       state.decoder->set_stop_check(stop_check);
       state.decoder->flush(stream, sink);
       state.pending.clear();
+      state.last_pts.reset();
       ++state.ends;
     }
     const bool ending = end && state.decoder;
