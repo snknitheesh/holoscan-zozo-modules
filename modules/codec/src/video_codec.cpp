@@ -171,7 +171,9 @@ std::string run_self_test(Backend backend, Codec codec, bool decode, int device)
 }
 
 // run_self_test() on a thread of its own, given kSelfTestTimeout: one that does not finish is
-// left to finish (or hang) on its own.
+// left to finish (or hang) on its own, even past the end of main(). It shares nothing with the
+// caller but the promise it owns a share of, and the process-wide state it uses (the driver
+// libraries, the CUDA contexts) is never destroyed, so the process can exit while it runs.
 std::string self_test(Backend backend, Codec codec, bool decode) {
   const int device = detail::current_device();
   auto result = std::make_shared<std::promise<std::string>>();

@@ -96,13 +96,15 @@ CuvidLibrary load_cuvid() {
 }  // namespace
 
 const NvencLibrary& nvenc_library() {
-  static const NvencLibrary library = load_nvenc();
-  return library;
+  // Never destroyed: a start-up check left running at exit (video_codec.cpp) may still use it.
+  static const auto* const library = new NvencLibrary(load_nvenc());
+  return *library;
 }
 
 const CuvidLibrary& cuvid_library() {
-  static const CuvidLibrary library = load_cuvid();
-  return library;
+  // Never destroyed: a start-up check left running at exit (video_codec.cpp) may still use it.
+  static const auto* const library = new CuvidLibrary(load_cuvid());
+  return *library;
 }
 
 void check_cu(CUresult status, const char* what) {
@@ -115,11 +117,12 @@ void check_cu(CUresult status, const char* what) {
 }
 
 CudaContext runtime_context() {
-  static std::mutex mutex;
-  static std::map<int, CudaContext> contexts;
+  // Never destroyed: a start-up check left running at exit (video_codec.cpp) may still use it.
+  static auto* const mutex = new std::mutex;
+  static auto* const contexts = new std::map<int, CudaContext>;
   const int device = current_device();
-  const std::scoped_lock lock(mutex);
-  if (const auto found = contexts.find(device); found != contexts.end()) {
+  const std::scoped_lock lock(*mutex);
+  if (const auto found = contexts->find(device); found != contexts->end()) {
     return found->second;
   }
   CUdevice cu_device = 0;
@@ -132,7 +135,7 @@ CudaContext runtime_context() {
   if (cuDeviceGetName(name, sizeof(name), cu_device) == CUDA_SUCCESS) {
     result.device_name = name;
   }
-  contexts.emplace(device, result);
+  contexts->emplace(device, result);
   return result;
 }
 

@@ -54,8 +54,9 @@ Library load() {
 }
 
 const Library& library() {
-  static const Library loaded = load();
-  return loaded;
+  // Never destroyed: a start-up check left running at exit (video_codec.cpp) may still use it.
+  static const auto* const loaded = new Library(load());
+  return *loaded;
 }
 
 constexpr std::uint64_t kMicrosecondsPerSecond = 1'000'000;

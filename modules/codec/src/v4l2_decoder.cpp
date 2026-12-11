@@ -104,8 +104,9 @@ Vpi load_vpi() {
 }
 
 const Vpi& vpi() {
-  static const Vpi loaded = load_vpi();
-  return loaded;
+  // Never destroyed: a start-up check left running at exit (video_codec.cpp) may still use it.
+  static const auto* const loaded = new Vpi(load_vpi());
+  return *loaded;
 }
 
 void check_vpi(VPIStatus status, const char* what) {
