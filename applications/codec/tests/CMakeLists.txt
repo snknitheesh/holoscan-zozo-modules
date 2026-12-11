@@ -64,6 +64,13 @@ codec_app_test(codec_app_benchmark 0 "h265 +3840x2160 +[a-z0-9]+ / [a-z0-9]+ +[0
 codec_app_test(codec_app_benchmark_v4l2 0 "h264 +1920x1080 +v4l2 / v4l2 +[0-9]"
   --benchmark 5 --backend v4l2
 )
+# In a CI lane, a benchmark whose backend cannot run fails rather than skips: here no GPU is
+# visible. This test itself must never be reported as skipped.
+codec_app_test(codec_app_benchmark_ci_lane 1 "FAIL: HOLOSCAN_CI_PLATFORM is set" --benchmark 5)
+set_tests_properties(
+  codec_app_benchmark_ci_lane
+  PROPERTIES ENVIRONMENT "CUDA_VISIBLE_DEVICES=;HOLOSCAN_CI_PLATFORM=x86_64" SKIP_RETURN_CODE 254
+)
 # Unusable options are refused before anything runs.
 codec_app_test(codec_app_bad_qp 2 "qp must be 0 to 51" --rate-control cqp --qp 60)
 codec_app_test(codec_app_bad_display 2 "--render-file needs --display offscreen"

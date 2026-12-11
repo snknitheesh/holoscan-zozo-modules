@@ -576,7 +576,8 @@ int main(int argc, char** argv) {
     if (opts.benchmark != 0) {
       return app::run_benchmark(app::BenchmarkOptions{.frames = opts.benchmark,
                                                       .encoder_backend = opts.settings.backend,
-                                                      .decoder_backend = opts.decoder_backend});
+                                                      .decoder_backend = opts.decoder_backend,
+                                                      .required = ci_backend()});
     }
     return execute(opts, signals);
   } catch (const std::exception& error) {

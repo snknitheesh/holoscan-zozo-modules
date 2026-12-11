@@ -130,6 +130,13 @@ int run_benchmark(const BenchmarkOptions& options) {
   const std::vector<Size> sizes{{1920, 1080, 8'000'000}, {3840, 2160, 20'000'000}};
   int measured = 0;
   int failed = 0;
+  // In CI, whether the chosen backend is the lane's own, which must run (auto must pick it).
+  const bool lane_backend =
+      options.required &&
+      (options.encoder_backend == holoscan::codec::Backend::kAuto ||
+       std::string(holoscan::codec::backend_name(options.encoder_backend)) == *options.required);
+  const std::string lane_pair =
+      options.required ? *options.required + " / " + *options.required : std::string();
   std::printf("%-5s %-10s %-18s %12s %12s %10s\n", "codec", "size", "backend (enc/dec)",
               "encode fps", "decode fps", "Mbit/s");
   for (const Codec codec : {Codec::kH264, Codec::kH265}) {
@@ -148,6 +155,11 @@ int run_benchmark(const BenchmarkOptions& options) {
     if (!usable(holoscan::codec::probe_encoder_backends(codec), options.encoder_backend) ||
         !usable(holoscan::codec::probe_decoder_backends(codec), options.decoder_backend)) {
       std::printf("%-5s the chosen backend does not encode and decode it here\n", name.c_str());
+      if (lane_backend) {
+        std::printf("%-5s FAIL: HOLOSCAN_CI_PLATFORM is set, and this lane runs %s\n", name.c_str(),
+                    options.required->c_str());
+        ++failed;
+      }
       continue;
     }
     for (const Size& size : sizes) {
@@ -157,6 +169,11 @@ int run_benchmark(const BenchmarkOptions& options) {
         std::printf("%-5s %-10s %-18s %12.1f %12.1f %10.2f\n", name.c_str(), label.c_str(),
                     r.backend.c_str(), r.encode_fps, r.decode_fps, r.mbps);
         ++measured;
+        if (lane_backend && r.backend != lane_pair) {
+          std::printf("%-5s %-10s FAIL: ran %s, but this CI lane runs %s\n", name.c_str(),
+                      label.c_str(), r.backend.c_str(), lane_pair.c_str());
+          ++failed;
+        }
       } catch (const std::exception& error) {
         std::printf("%-5s %-10s failed: %s\n", name.c_str(), label.c_str(), error.what());
         ++failed;
