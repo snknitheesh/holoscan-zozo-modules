@@ -37,20 +37,21 @@ inline holoscan::ConnectionOptions newest() {
   return {.queue_policy = holoscan::QueuePolicy::kDropOldest, .queue_depth = 1U};
 }
 
-// The longest an image may take from its capture to its instances and still
-// be paired with them. SAM 3 with three prompts takes about 410 ms on Jetson
-// Orin (the module's README), the slowest platform measured; this leaves
-// room.
-inline constexpr std::chrono::milliseconds kMaxPairingLatency{600};
+// The default for the longest an image may take from its capture to its
+// instances and still be paired with them (--pairing-latency-ms). SAM 3 with
+// three FP16 prompts takes about 410 ms on a Jetson Orin (the module's
+// README), the slowest platform measured; this leaves room for that. More
+// prompts, FP32 engines or a slower power mode take longer and need more.
+inline constexpr std::chrono::milliseconds kDefaultPairingLatency{600};
 
 // The frames a pairing edge keeps for a source with `period` between frames:
-// those captured within kMaxPairingLatency, at least 4 and at most 32. A
-// source faster than 32 frames in that time pairs only images whose
-// instances come within 32 of its periods; one further behind costs a
-// skipped pair, not a stall.
-inline std::uint32_t pairing_depth(std::chrono::nanoseconds period) {
+// those captured within `latency`, at least 4 and at most 32. A source faster
+// than 32 frames in that time pairs only images whose instances come within
+// 32 of its periods; one further behind costs a skipped pair, not a stall.
+inline std::uint32_t pairing_depth(std::chrono::nanoseconds period,
+                                   std::chrono::nanoseconds latency) {
   const std::int64_t periods =
-      period > std::chrono::nanoseconds::zero() ? kMaxPairingLatency / period + 1 : 32;
+      period > std::chrono::nanoseconds::zero() ? latency / period + 1 : 32;
   return static_cast<std::uint32_t>(std::clamp<std::int64_t>(periods, 4, 32));
 }
 
@@ -58,8 +59,10 @@ inline std::uint32_t pairing_depth(std::chrono::nanoseconds period) {
 // capture time: the frame must still be queued when they arrive, a
 // segmenter's latency later, and with one slot a faster source would already
 // have replaced it.
-inline holoscan::ConnectionOptions recent_frames(std::chrono::nanoseconds period) {
-  return {.queue_policy = holoscan::QueuePolicy::kDropOldest, .queue_depth = pairing_depth(period)};
+inline holoscan::ConnectionOptions recent_frames(std::chrono::nanoseconds period,
+                                                 std::chrono::nanoseconds latency) {
+  return {.queue_policy = holoscan::QueuePolicy::kDropOldest,
+          .queue_depth = pairing_depth(period, latency)};
 }
 
 }  // namespace sam3_app

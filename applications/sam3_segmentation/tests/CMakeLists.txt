@@ -106,7 +106,16 @@ sam3_app_test(sam3_app_realtime_slow_consumer 0
   "frames=[0-9]+/40 .*skipped=[1-9][0-9]* reference: checked=[0-9]+ ${_checked}"
   ${_stub} --count 40 --period-ms 10 --realtime true --report-delay-ms 60
 )
-set_tests_properties(sam3_app_realtime_slow_consumer PROPERTIES FIXTURES_REQUIRED sam3_stub)
+# The same with a longer pairing bound, which the edges that pair images keep frames for.
+sam3_app_test(sam3_app_realtime_pairing_latency 0
+  "frames=[0-9]+/40 .*reference: checked=[0-9]+ ${_checked}"
+  ${_stub} --count 40 --period-ms 10 --realtime true --pairing-latency-ms 2000
+)
+set_tests_properties(
+  sam3_app_realtime_slow_consumer
+  sam3_app_realtime_pairing_latency
+  PROPERTIES FIXTURES_REQUIRED sam3_stub
+)
 
 # The real-time path with the GPU far behind the source, slowed by compute-sanitizer's
 # memcheck: the outputs of samples the edges dropped stay held until the GPU is done with
@@ -230,6 +239,9 @@ sam3_app_test(sam3_app_rejects_render_file 2 "^error: --render-file needs --disp
 )
 sam3_app_test(sam3_app_rejects_small_frames 2 "^error: synthetic images are" ${_stub} --width 16)
 sam3_app_test(sam3_app_rejects_zero_period 2 "^error: --period-ms" ${_stub} --period-ms 0)
+sam3_app_test(sam3_app_rejects_pairing_latency 2 "^error: --pairing-latency-ms"
+  ${_stub} --pairing-latency-ms 0
+)
 sam3_app_test(sam3_app_rejects_encoding 2 "^error: --encoding" ${_stub} --encoding mono8)
 sam3_app_test(sam3_app_rejects_interactive_verify 2 "^error: --interactive changes"
   --model "${_junk}" --interactive true

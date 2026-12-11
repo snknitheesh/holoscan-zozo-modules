@@ -109,6 +109,7 @@ struct Options {
   std::filesystem::path render_file;
   std::uint32_t timeout_seconds{120};
   std::uint32_t startup_timeout_seconds{1800};
+  std::uint32_t pairing_latency_ms{static_cast<std::uint32_t>(app::kDefaultPairingLatency.count())};
   DisplayMode display{DisplayMode::kAuto};
   bool compile_only{false};
   bool help{false};
@@ -266,6 +267,8 @@ Options parse_args(int argc, char** argv) {
       opts.timeout_seconds = parse_number<std::uint32_t>(value, option);
     } else if (option == "--startup-timeout-seconds") {
       opts.startup_timeout_seconds = parse_number<std::uint32_t>(value, option);
+    } else if (option == "--pairing-latency-ms") {
+      opts.pairing_latency_ms = parse_number<std::uint32_t>(value, option);
     } else if (option == "--display") {
       if (value == "auto") {
         opts.display = DisplayMode::kAuto;
@@ -347,6 +350,10 @@ void usage(const char* argv0) {
          "                             window, or render it offscreen (default: auto, a window\n"
          "                             for the camera when a display is available)\n"
          "  --render-file FILE         Offscreen: write the newest rendered frame as a PPM\n"
+         "  --pairing-latency-ms N     In real time and on the display, the longest from an\n"
+         "                             image's capture to its instances that still pairs\n"
+         "                             them, 1..60000 ms (default: 600; raise it for many\n"
+         "                             prompts, FP32 engines or a slow GPU)\n"
          "  --compile-only true|false  Build and check the graph without running it\n"
          "  --timeout-seconds N        Fail when no result arrives for N seconds plus two\n"
          "                             source periods (default: 120)\n"
@@ -472,6 +479,9 @@ void validate(Options& opts) {
     throw std::invalid_argument(
         "--period-ms must be 1..1000, and --timeout-seconds and --startup-timeout-seconds "
         "positive");
+  }
+  if (opts.pairing_latency_ms == 0 || opts.pairing_latency_ms > 60000) {
+    throw std::invalid_argument("--pairing-latency-ms must be 1..60000");
   }
   if (opts.workspace_mib < 16 || opts.workspace_mib > 65536) {
     throw std::invalid_argument("--workspace-mib must be 16..65536");
@@ -716,6 +726,8 @@ int execute(const Options& opts, SignalDomain& signals) {
   const std::chrono::nanoseconds frame_period = opts.source == Source::kCamera
                                                     ? std::chrono::nanoseconds{16'666'667}
                                                     : std::chrono::milliseconds(opts.period_ms);
+  const std::chrono::nanoseconds pairing_latency =
+      std::chrono::milliseconds(opts.pairing_latency_ms);
   // Lossless, the whole graph runs on one worker (below), and the synthetic
   // and file sources send a frame only once the reporter is done with the one
   // before: one frame in flight fits the depth of two that every input
@@ -779,7 +791,7 @@ int execute(const Options& opts, SignalDomain& signals) {
   app::connect_instances(graph, segmenter_op, reporter, edge);
   if (check == app::Verify::kReference || !opts.image_dir.empty()) {
     graph.add_flow(*image_out, reporter->image,
-                   realtime ? app::recent_frames(frame_period) : app::lossless());
+                   realtime ? app::recent_frames(frame_period, pairing_latency) : app::lossless());
   }
 
   auto render_check = std::make_shared<app::RenderCheck>();
@@ -805,7 +817,7 @@ int execute(const Options& opts, SignalDomain& signals) {
                            .normalized_coordinates = true});
     // The image layer may be as old as the instances' latency allows.
     const auto max_input_age = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::max<std::chrono::nanoseconds>(4 * frame_period, app::kMaxPairingLatency));
+        std::max<std::chrono::nanoseconds>(4 * frame_period, pairing_latency));
     viz::SinkDesc sink =
         viz::WindowSinkDesc{.title = "SAM 3 Segmentation", .width = width, .height = height};
     if (opts.display == DisplayMode::kOffscreen) {
@@ -830,7 +842,8 @@ int execute(const Options& opts, SignalDomain& signals) {
     // fail when its outputs are all held. HoloViz pairs the instances with the
     // newest image no newer than them, which must still be queued, so that
     // edge keeps a few.
-    graph.add_flow(*image_out, visualizer->image_layer_input(0), app::recent_frames(frame_period));
+    graph.add_flow(*image_out, visualizer->image_layer_input(0),
+                   app::recent_frames(frame_period, pairing_latency));
     graph.add_flow(segmenter_op->labels, overlay->labels, app::newest());
     graph.add_flow(segmenter_op->scores, overlay->scores, app::newest());
     graph.add_flow(segmenter_op->boxes, overlay->boxes, app::newest());

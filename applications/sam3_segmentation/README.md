@@ -120,10 +120,11 @@ source sending a frame only when the one before is done, and the whole graph run
 `--realtime true`, run in real time on as many workers as the SDK's automatic partitioning gives:
 every edge keeps only the newest sample, so the segmenter takes the newest frame and never waits
 for a slower consumer, and frames that came while it was busy are skipped and counted. The edges
-that pair an image with its instances by capture time keep the frames of the last 600 ms (4 to 32
-of them), enough for SAM 3 on Jetson Orin, about 410 ms per image; instances that come later
-than that are not paired with their image. A source in real time sends its last frame again
-until it is reported, as a frame may be lost on the way.
+that pair an image with its instances by capture time keep the frames of the last
+`--pairing-latency-ms` (600 by default, 4 to 32 frames), enough for SAM 3 with three FP16 prompts
+on a Jetson Orin, about 410 ms per image; instances that come later than that are not paired with
+their image, so raise it for more prompts, FP32 engines or a slower GPU. A source in real time
+sends its last frame again until it is reported, as a frame may be lost on the way.
 
 ### CPU waits and copies per image
 
@@ -142,8 +143,8 @@ encoder needs 4096). The prompts: `--prompts`, `--box`, `--box-on`, `--score-thr
 `--mask-threshold`, `--max-instances`, `--interactive`. The input: `--source`, `--images`,
 `--device`, `--loop`, `--count`, `--period-ms`, `--encoding`, `--width`, `--height`,
 `--host-input`, `--still`, `--realtime`. The output: `--verify`, `--min-iou`, `--print`,
-`--image-dir`, `--display`, `--render-file`, `--compile-only`, `--timeout-seconds`,
-`--startup-timeout-seconds`.
+`--image-dir`, `--display`, `--render-file`, `--pairing-latency-ms`, `--compile-only`,
+`--timeout-seconds`, `--startup-timeout-seconds`.
 
 ## Tests
 
