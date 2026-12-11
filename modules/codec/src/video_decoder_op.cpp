@@ -607,9 +607,10 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       if (state.last_pts && source.pts < *state.last_pts && !state.order_logged) {
         state.order_logged = true;
         HOLOSCAN_LOG_WARN(
-            "VideoDecoderOp: an image with pts {} came out after one with pts {}: the stream "
-            "reorders its frames (B-frames), and with low_latency the decoder (Jetson Orin's) "
-            "hands them out in decode order; turn low_latency off for such streams",
+            "VideoDecoderOp: an image with pts {} came out after one with pts {}: either the "
+            "stream reorders its frames (B-frames), which with low_latency the decoder (Jetson "
+            "Orin's) hands out in decode order, so turn low_latency off for such streams; or the "
+            "pts went back, as for a new stream sent without end_of_stream on the last one",
             source.pts, *state.last_pts);
       }
       state.last_pts = source.pts;

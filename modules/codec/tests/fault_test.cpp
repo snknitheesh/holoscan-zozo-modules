@@ -743,7 +743,7 @@ void check_held_images() {
 
 // With low latency, an image whose pts is lower than the one before it (a stream with B-frames,
 // which Jetson Orin's decoder then hands out in decode order) makes VideoDecoderOp warn; pts that
-// only increase do not.
+// only increase do not, nor a lower pts that starts a new stream after end_of_stream.
 void check_order_warning() {
   reset_fakes();
   std::vector<schema::EncodedVideoFrameT> units;
@@ -755,6 +755,13 @@ void check_order_warning() {
   VERIFY(sequences(units, decoder_config(), &log).size() == 4);
   VERIFY_MSG(log.find("pts 10 came out after one with pts 30") != std::string::npos,
              "no warning for images out of presentation order");
+  schema::EncodedVideoFrameT end = numbered_unit(1, 30);
+  end.data = host_tensor({}, {0});
+  end.end_of_stream = true;
+  units = {numbered_unit(0, 30), end, numbered_unit(1, 10)};
+  VERIFY(sequences(units, decoder_config(), &log).size() == 2);
+  VERIFY_MSG(log.find("turn low_latency off") == std::string::npos,
+             "warned for a new stream after end_of_stream");
 }
 
 // A run that stops while the hardware is waited for stops at once, without a failure from the
