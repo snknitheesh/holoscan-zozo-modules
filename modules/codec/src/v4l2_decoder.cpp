@@ -157,6 +157,9 @@ class V4l2Decoder final : public DecoderBackend {
     event.type = v4l2_nv::kEventResolutionChange;
     device_.check_ioctl(VIDIOC_SUBSCRIBE_EVENT, &event,
                         "v4l2 decoder: subscribing to resolution changes");
+    event.type = V4L2_EVENT_EOS;
+    device_.check_ioctl(VIDIOC_SUBSCRIBE_EVENT, &event,
+                        "v4l2 decoder: subscribing to end of stream");
     coded_buffers_ = device_.request_buffers(kCoded, kCodedBuffers, 1);
     device_.stream_on(kCoded);
     check_vpi(vpi().stream_create(VPI_BACKEND_VIC, &vpi_stream_), "vpiStreamCreate");
@@ -206,9 +209,11 @@ class V4l2Decoder final : public DecoderBackend {
   [[nodiscard]] bool exact_ids() const noexcept override { return low_latency_; }
 
   void flush(cudaStream_t stream, const FrameSink& sink) override {
-    // An empty input buffer ends the stream; the decoder then returns every frame it holds, and
-    // an empty frame buffer after the last one.
+    // An empty input buffer ends the stream. The decoder then returns every frame it holds and
+    // posts V4L2_EVENT_EOS; Jetson Orin's decoder (L4T R39.2) returns no empty frame buffer after
+    // the last frame, as V4L2 drains do elsewhere, and ignores V4L2_DEC_CMD_STOP.
     const std::uint32_t index = free_coded_buffer(stream, sink);
+    end_of_stream_ = false;  // Only the end this empty buffer asks for counts.
     device_.queue(kCoded, index, {0}, 0);
     coded_buffers_[index].queued = true;
     bool ended = false;
@@ -242,15 +247,25 @@ class V4l2Decoder final : public DecoderBackend {
     return index;
   }
 
-  // Handles a pending resolution change and hands every finished frame to `sink`. Returns true so
-  // that it can serve as a poll_until() condition together with its flags.
+  // Handles a pending resolution change and hands every finished frame to `sink`, setting `ended`
+  // once the stream's last frame is out. Returns true so that it can serve as a poll_until()
+  // condition together with its flags.
   bool collect(cudaStream_t stream, const FrameSink& sink, bool* ended = nullptr) {
+    // On Jetson Orin (L4T R39.2), every frame was ready by the time the decoder posted the end of
+    // the stream (measured over 34 flushes): the stream has ended once a call that began after the
+    // event, with no new frame buffers, has collected what is left.
+    const bool after_end = end_of_stream_;
+    bool restarted = false;
     v4l2_event event{};
     while (device_.ioctl(VIDIOC_DQEVENT, &event) == 0) {
       if (event.type == v4l2_nv::kEventResolutionChange) {
         start_frames();
+        restarted = true;
+      } else if (event.type == V4L2_EVENT_EOS) {
+        end_of_stream_ = true;
       }
     }
+    if (after_end && !restarted && ended != nullptr) *ended = true;
     if (frame_buffers_.empty()) {
       return true;
     }
@@ -437,6 +452,8 @@ class V4l2Decoder final : public DecoderBackend {
 
   V4l2Device device_;
   bool low_latency_;
+  // Whether the decoder has posted the end of the stream (V4L2_EVENT_EOS), after flush().
+  bool end_of_stream_{};
   // Whether a frame has come out of this stream yet, and the id of the latest one.
   bool shown_{};
   std::uint64_t last_shown_{};
