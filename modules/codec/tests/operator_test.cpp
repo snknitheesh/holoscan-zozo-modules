@@ -556,18 +556,38 @@ void check_reordered_low_latency(Codec codec) {
   VERIFY_MSG(decoded.size() == test::kReorderedFrames, std::to_string(decoded.size()) + " images");
 }
 
-// With room for 1 image per compute(), the frames the decoder hands out together are copied,
-// held, and emitted first by the next computes (here, after the stream, empty end-of-stream
-// markers): none is lost and the order and headers hold.
+// With room for 1 image per compute(), the frames the decoder hands out together (Jetson Orin's
+// gives a stream's first frames one or two access units late) are copied, held, and emitted
+// first by the next computes (the last ones by empty end-of-stream markers): none is lost and the
+// order and headers hold. A stream without reordering, as low latency needs; codec_fault_test
+// holds images on every platform, with a fake decoder.
 void check_held_images(Codec codec) {
-  auto inputs = reordered_inputs(codec);
+  constexpr std::uint32_t kFrames = 12;
+  constexpr int kWidth = 640;
+  constexpr int kHeight = 480;
+  std::vector<holoscan::schema::ImageT> images;
+  for (std::uint32_t i = 0; i < kFrames; ++i) images.push_back(test_image(kWidth, kHeight, i));
+  auto inputs = as_input(run_encoder(encoder_config(codec, 100), images));
+  VERIFY_MSG(inputs.size() == kFrames, std::to_string(inputs.size()) + " encoded frames");
+  if (inputs.empty()) return;
   schema::EncodedVideoFrameT marker = inputs.back();
   marker.data = host_tensor({}, {0});
   marker.end_of_stream = true;
-  for (int i = 0; i < 20; ++i) inputs.push_back(marker);
+  for (int i = 0; i < 4; ++i) inputs.push_back(marker);
   VideoDecoderConfig config = decoder_config();
   config.max_images_per_compute = 1;
-  check_reordered_images(run_decoder(config, inputs));
+  const auto decoded = run_decoder(config, inputs);
+  VERIFY_MSG(decoded.size() == kFrames, std::to_string(decoded.size()) + " images");
+  for (std::uint32_t i = 0; i < decoded.size(); ++i) {
+    const holoscan::schema::ImageT meta = decoded[i].metadata();
+    VERIFY_MSG(meta.header && meta.header->device_sequence == i + 1U,
+               "image " + std::to_string(i) + " carries the header of frame " +
+                   std::to_string(meta.header ? meta.header->device_sequence - 1U : 0U));
+    const double quality = psnr(
+        render_test_frame(kWidth, kHeight, i),
+        bytes_of(decoded[i].tensor(holoscan::schema::ImageTensorFields::data)), kWidth, kHeight, 3);
+    VERIFY_MSG(quality > 35.0, "image " + std::to_string(i) + ": PSNR " + std::to_string(quality));
+  }
 }
 
 // With frames_per_stream, the encoder marks each stream's last access unit end_of_stream and

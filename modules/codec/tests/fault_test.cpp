@@ -717,6 +717,30 @@ std::vector<std::uint32_t> sequences(const std::vector<schema::EncodedVideoFrame
   return result;
 }
 
+// With room for 1 image per compute(), the frame the decoder hands out with the next access
+// unit's (as Jetson Orin's gives a stream's first frames late) is held and emitted first by the
+// next compute(), the last one by the end-of-stream marker: none is lost, and the order and the
+// headers hold.
+void check_held_images() {
+  reset_fakes();
+  fakes().hold_back = true;
+  VideoDecoderConfig config = decoder_config();
+  config.max_images_per_compute = 1;
+  std::vector<schema::EncodedVideoFrameT> units;
+  for (std::int64_t i = 0; i < 4; ++i) units.push_back(numbered_unit(i, i));
+  schema::EncodedVideoFrameT marker = units.back();
+  marker.data = host_tensor({}, {0});
+  marker.end_of_stream = true;
+  units.push_back(marker);
+  std::string log;
+  const auto order = sequences(units, config, &log);
+  reset_fakes();
+  VERIFY_MSG((order == std::vector<std::uint32_t>{1, 2, 3, 4}),
+             std::to_string(order.size()) + " images");
+  VERIFY_MSG(log.find("copied and emitted first in the next ones") != std::string::npos,
+             "no image was held");
+}
+
 // With low latency, an image whose pts is lower than the one before it (a stream with B-frames,
 // which Jetson Orin's decoder then hands out in decode order) makes VideoDecoderOp warn; pts that
 // only increase do not.
@@ -833,6 +857,7 @@ int main(int argc, char** argv) {
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"the operators bound their own stream waits", check_operator_stream_waits},
       {"the wait for a held image's emit is bounded", check_held_image_wait},
+      {"images held for room keep their order and headers", check_held_images},
       {"images out of presentation order with low latency warn", check_order_warning},
       {"a stopping run ends the encoder's wait", check_operator_stops},
   });
