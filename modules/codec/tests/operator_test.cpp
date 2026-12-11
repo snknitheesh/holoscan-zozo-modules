@@ -701,6 +701,65 @@ void check_decoder_feeds_encoder(Codec codec) {
              std::to_string(count->load()) + " access units re-encoded");
 }
 
+// Counts the images it receives and completes the run after `expected`.
+class ImageCountOp final : public holoscan::Operator<> {
+ public:
+  ImageCountOp(std::shared_ptr<std::atomic<std::uint32_t>> count, std::uint32_t expected)
+      : count_(std::move(count)), expected_(expected) {}
+  void setup(holoscan::OperatorSpec& spec) override { spec.input(image, "image"); }
+  [[nodiscard]] holoscan::expected<void, holoscan::Error> compute(
+      holoscan::ExecutionContext& context) override {
+    auto received = image.receive();
+    if (!received) return holoscan::make_unexpected(std::move(received).error());
+    if (count_->fetch_add(1U) + 1U == expected_) context.request_completion();
+    return {};
+  }
+  holoscan::Input<holoscan::schema::ImageT> image;
+
+ private:
+  std::shared_ptr<std::atomic<std::uint32_t>> count_;
+  std::uint32_t expected_;
+};
+
+// A decoder whose output queue has room for 2 images, when a stream's end hands out 6: the
+// emits it refuses for want of room are held and emitted by the next compute()s, instead of
+// failing the run.
+void check_output_full(Codec codec) {
+  constexpr std::uint32_t kStream = 6;
+  holoscan::Graph graph{"full"};
+  auto source = graph.op<ImageSourceOp>("source");
+  VideoEncoderConfig encoding = encoder_config(codec, 100);
+  encoding.settings.low_latency = false;
+  encoding.frames_per_stream = kStream;
+  auto encoder = graph.op<VideoEncoderOp>("encoder", encoding);
+  VideoDecoderConfig decoding = decoder_config();
+  decoding.low_latency = false;
+  auto decoder = graph.op<VideoDecoderOp>("decoder", decoding);
+  auto count = std::make_shared<std::atomic<std::uint32_t>>(0U);
+  auto sink = graph.op<ImageCountOp>("sink", count, kStream);
+  graph.add_flow(source->image, encoder->image);
+  graph.add_flow(encoder->bitstream, decoder->bitstream);
+  graph.add_flow(decoder->image, sink->image,
+                 holoscan::ConnectionOptions{.queue_policy = holoscan::QueuePolicy::kBlocking,
+                                             .queue_depth = 2U});
+  graph.partition("full").include_all();
+  holoscan::CompileOptions options = holoscan::testing::strict_compile_options();
+  options.deployment.bind_tensor_output_device(holoscan::TensorOutputDevicePlacement{
+      .operator_path = "decoder", .output_port = "image", .device = holoscan::DeviceId{0}});
+  const auto plan = holoscan::compile(graph, std::move(options));
+  VERIFY_MSG(plan.ok(), one_line(holoscan::format_diagnostics(plan.diagnostics(), plan.graph())));
+  if (!plan.ok()) return;
+  auto session = holoscan::run_async(plan);
+  if (!session.wait_for(std::chrono::seconds{60})) {
+    session.request_stop();
+    session.wait();
+    VERIFY_MSG(false, "the run did not finish within 60 s");
+  }
+  VERIFY_MSG(session.termination() == holoscan::RunTermination::kRequestedCompleted,
+             one_line(holoscan::format_diagnostics(session.diagnostics(), plan.graph())));
+  VERIFY_MSG(count->load() == kStream, std::to_string(count->load()) + " images received");
+}
+
 // The run fails with `what` in its diagnostics.
 void fails_with(const holoscan::testing::TestResult& result, const std::string& what) {
   const std::string failure = result.ok() ? "" : one_line(result.describe_failure());
@@ -827,6 +886,7 @@ int main() {
     cases.push_back({name + ": no capture time made up", [=] { check_capture_time_kept(codec); }});
     cases.push_back(
         {name + ": a decoder's burst fits a default edge", [=] { check_decoder_feeds_encoder(codec); }});
+    cases.push_back({name + ": an output without room holds images", [=] { check_output_full(codec); }});
   }
   if (const auto required = test::ci_backend()) {
     // In CI the lane's backend must work, and be what auto picks.

@@ -303,7 +303,14 @@ holoscan::expected<void, holoscan::Error> VideoEncoderOp::compute(
   auto loan =
       bitstream.allocate_tensor(holoscan::TensorLoanRequest{.shape = shape, .dtype = kUInt8});
   if (!loan) {
-    return holoscan::make_unexpected(std::move(loan).error());
+    // Unlike the decoder, which holds images, the encoder fails here: every access unit is needed
+    // to decode the next, so it cannot be dropped, and its consumer has to keep up.
+    holoscan::Error error = std::move(loan).error();
+    if (error.code == holoscan::ErrorCode::kResourceExhausted) {
+      error.message = "VideoEncoderOp: the output has no buffer free for an access unit, which "
+                      "cannot be dropped; its consumer must keep up";
+    }
+    return holoscan::make_unexpected(std::move(error));
   }
   auto committed = loan->write_host_and_commit([&](const holoscan::TensorOutputWriteGuard& writer)
                                                    -> holoscan::expected<void, holoscan::Error> {

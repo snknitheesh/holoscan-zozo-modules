@@ -42,6 +42,16 @@ constexpr std::uint32_t kMaxImagesReordering = 17;
 // Access units whose image has not come out yet; beyond any stream's reordering, so one dropped
 // for room gave no image.
 constexpr std::size_t kMaxPending = 64;
+// Images held while the output has no room (its pool or queue full): beyond these, a consumer
+// that does not keep up fails the run, rather than the held copies growing without end.
+constexpr std::size_t kMaxHeld = 32;
+
+// Whether an emit failed only for want of room in the output: its pool momentarily out of
+// buffers, or its queue full. The image can be held and emitted later.
+bool no_room(const holoscan::Error& error) {
+  return error.code == holoscan::ErrorCode::kResourceExhausted ||
+         error.code == holoscan::ErrorCode::kBackpressured;
+}
 
 std::uint32_t max_images(const VideoDecoderConfig& config) {
   if (config.max_images_per_compute != 0) {
@@ -233,6 +243,7 @@ struct VideoDecoderOp::State {
   std::vector<Held> spare;
   bool held_logged{};
   bool end_held_logged{};
+  bool full_logged{};
 };
 
 void validate_config(const VideoDecoderConfig& config) {
@@ -443,13 +454,6 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
   // Copies `frame` out of the decoder's memory, on `stream`, to emit later. The decoder waits for
   // the stream before it reuses its memory.
   const auto hold = [&](const DecodedFrame& frame, Pending source, cudaStream_t on) {
-    if (!state.held_logged) {
-      state.held_logged = true;
-      HOLOSCAN_LOG_WARN(
-          "VideoDecoderOp: the decoder handed out more than {} images in one compute(); the rest "
-          "are copied and emitted first in the next ones",
-          limit);
-    }
     const int width = frame.image.width;
     const int height = frame.image.height;
     Held copy;
@@ -491,10 +495,21 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
     }
     state.held.push_back(std::move(copy));
   };
+  // Whether the output refused an image for want of room in this compute(): the rest are held.
+  bool full = false;
+  const auto log_full = [&](const holoscan::Error& error) {
+    if (!state.full_logged) {
+      state.full_logged = true;
+      HOLOSCAN_LOG_WARN(
+          "VideoDecoderOp: the output had no room for an image (its {} full); it and the next "
+          "are copied and emitted in the next compute()s",
+          error.code == holoscan::ErrorCode::kBackpressured ? "queue" : "pool");
+    }
+  };
   // Emits held frames, oldest first, while the output has room.
   const auto emit_held = [&]() -> holoscan::expected<void, holoscan::Error> {
     bool any = false;
-    while (!state.held.empty() && emitted < limit) {
+    while (!state.held.empty() && emitted < limit && !full) {
       Held& next = state.held.front();
       const DecodedFrame frame{
           .image = DeviceImage{
@@ -506,7 +521,12 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
               .height = next.height,
               .format = PixelFormat::kNv12}};
       if (auto sent = emit_image(image, config_.output_format, frame, next.source, stream); !sent) {
-        return sent;
+        if (!no_room(sent.error())) {
+          return sent;
+        }
+        full = true;  // Still held, first in line.
+        log_full(sent.error());
+        break;
       }
       ++emitted;
       ++state.decoded;
@@ -536,12 +556,29 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
     }
     Pending source = std::move(found->second);
     state.pending.erase(found);
-    if (emitted == limit || !state.held.empty()) {
+    if (emitted == limit && !state.held_logged) {
+      state.held_logged = true;
+      HOLOSCAN_LOG_WARN(
+          "VideoDecoderOp: the decoder handed out more than {} images in one compute(); the rest "
+          "are copied and emitted first in the next ones",
+          limit);
+    }
+    if (emitted == limit || !state.held.empty() || full) {
+      if (state.held.size() >= kMaxHeld) {
+        throw EmitFailed(failure("the output has had no room for " + std::to_string(kMaxHeld) +
+                                 " images; its consumer does not keep up"));
+      }
       hold(frame, std::move(source), stream);
       return;
     }
     if (auto sent = emit_image(image, config_.output_format, frame, source, stream); !sent) {
-      throw EmitFailed(std::move(sent).error());
+      if (!no_room(sent.error())) {
+        throw EmitFailed(std::move(sent).error());
+      }
+      full = true;
+      log_full(sent.error());
+      hold(frame, std::move(source), stream);
+      return;
     }
     ++emitted;
     ++state.decoded;

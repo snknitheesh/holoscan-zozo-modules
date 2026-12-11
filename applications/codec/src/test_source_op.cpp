@@ -91,7 +91,10 @@ holoscan::expected<void, holoscan::Error> TestSourceOp::compute(
   auto loan = image.allocate_tensor(holoscan::TensorLoanRequest{
       .shape = std::array<std::int64_t, 3>{config_.height, config_.width, 3}, .dtype = kUInt8});
   if (!loan) {
-    return holoscan::make_unexpected(std::move(loan).error());
+    // Every buffer of the pool is still downstream: send the frame on the next tick.
+    return loan.error().code == holoscan::ErrorCode::kResourceExhausted
+               ? holoscan::expected<void, holoscan::Error>{}
+               : holoscan::make_unexpected(std::move(loan).error());
   }
   auto writer = loan->write(stream);
   if (!writer) {
