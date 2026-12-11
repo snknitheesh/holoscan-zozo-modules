@@ -350,7 +350,7 @@ holoscan --project-root modules/isp package holoscan-isp --language cpp \
 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture and writes `holoscan-isp_1.0.0_<arch>.deb` to the current
-directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)`, so
+directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, so
 `apt install ./holoscan-isp_1.0.0_<arch>.deb` needs NVIDIA's CUDA repository.
 
 ## Licenses

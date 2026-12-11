@@ -349,7 +349,7 @@ holoscan --project-root modules/stitching package holoscan-stitching --language 
 ```
 
 This builds for every major GPU architecture and writes `holoscan-stitching_1.0.0_<arch>.deb` to the
-current directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)` and
+current directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` and
 `holoscan-messages (>= 1.0.0, << 2)`, so install the messages package with it.
 
 ## Licenses

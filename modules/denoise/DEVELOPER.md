@@ -37,7 +37,7 @@ denoise/
 | Include root | `include/`, installed to `<prefix>/include` |
 | Package | `<prefix>/lib/cmake/holoscan-denoise/holoscan-denoise-config.cmake`, `SameMajorVersion`; sets `holoscan-denoise_WITH_VPI` |
 | Consumer form | `find_package(holoscan-denoise)`; the install prefix on `CMAKE_PREFIX_PATH`, or `/usr` from the Debian package |
-| Debian package | `holoscan-denoise`, all install rules, prefix `/usr`; depends on `holoscan (>= 5.0.0)`, and `libnvvpi4 (>= 4.0)` with the vpi backend |
+| Debian package | `holoscan-denoise`, all install rules, prefix `/usr`; depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, and `libnvvpi4 (>= 4.0)` with the vpi backend |
 | External dependencies | Holoscan SDK 5.1 (`core`, `sensor_io`; `testing` for the tests), the CUDA runtime; optionally VPI 4 (linked privately) |
 | Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin with JetPack 7.2) |
 | Test labels | `denoise` and `gpu`; `denoise` and `host` for the SDK-free ones |

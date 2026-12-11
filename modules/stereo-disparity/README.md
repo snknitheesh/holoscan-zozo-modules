@@ -18,7 +18,7 @@ so that a point cloud can take it as it comes. The
 | C++ namespace | `holoscan::stereo_disparity` |
 | Debian package | `holoscan-stereo-disparity` |
 | Depends on | [holoscan-messages](../messages/) |
-| Platforms | x86_64; aarch64 (Jetson Thor and Orin, JetPack 7.2) |
+| Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 
 ## The input must be rectified
 
@@ -333,7 +333,7 @@ holoscan --project-root modules/stereo-disparity package holoscan-stereo-dispari
 ```
 
 It builds for every major GPU architecture, installs to `/usr`, and depends on
-`holoscan (>= 5.0.0)`, `holoscan-messages (>= 1.0.0)` and `libnvvpi4 (>= 4.1)`.
+`holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages (>= 1.0.0, << 2)` and `libnvvpi4 (>= 4.1)`.
 
 ## Licenses
 

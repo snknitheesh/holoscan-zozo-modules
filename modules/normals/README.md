@@ -339,7 +339,7 @@ holoscan --project-root modules/normals package holoscan-normals --language cpp 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture (`all-major`: the Jetson Orin runs the sm_80 code, the
 Jetson Thor sm_110's) and writes `holoscan-normals_1.0.0_<arch>.deb` to the current directory. It
-installs to `/usr` and depends on `holoscan (>= 5.0.0)`, on `holoscan-messages` 1.x, whose types
+installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, on `holoscan-messages` 1.x, whose types
 its ports carry, and on the CUDA runtime's development files (`libcudart.so.13-dev`), which its
 CMake package needs, so
 `apt install ./holoscan-messages_1.0.0_<arch>.deb ./holoscan-normals_1.0.0_<arch>.deb` needs

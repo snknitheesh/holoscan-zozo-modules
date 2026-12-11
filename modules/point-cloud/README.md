@@ -358,7 +358,7 @@ holoscan --project-root modules/point-cloud package holoscan-point-cloud --langu
 
 `--language cpp` selects the module rather than its package entry, which has the same name. This
 builds for every major GPU architecture and writes `holoscan-point-cloud_2.0.0_<arch>.deb` to the
-current directory. It installs to `/usr` and depends on `holoscan (>= 5.0.0)` and
+current directory. It installs to `/usr` and depends on `holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)` and
 `holoscan-messages` 1.x (`>= 1.0.0`, `<< 2`), so install it with the messages module's package,
 `apt install ./holoscan-messages_1.0.0_<arch>.deb ./holoscan-point-cloud_2.0.0_<arch>.deb`, which
 needs NVIDIA's CUDA repository.

@@ -32,7 +32,7 @@ It is made for [Depth Anything V2](https://github.com/DepthAnything/Depth-Anythi
 | Debian package | `holoscan-mono-depth` |
 | Model tool | `tools/prepare_model.py`, installed as `share/holoscan-mono-depth/prepare_model.py` |
 | Depends on | [holoscan-messages](../messages/) 1.x (`CameraInfo`) |
-| Platforms | x86_64; aarch64 (Jetson Thor and Orin, JetPack 7.2) |
+| Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
 
 ## Operator
 
@@ -363,7 +363,7 @@ holoscan --project-root modules/mono-depth package holoscan-mono-depth --languag
 ```
 
 This builds for every major GPU architecture and writes `holoscan-mono-depth_1.0.0_<arch>.deb`. It
-installs to `/usr` and depends on `holoscan (>= 5.0.0)` and `holoscan-messages` 1.x. It holds no
+installs to `/usr` and depends on `holoscan-core-cuda-13` and `libholoscan-inference-dev-cuda-13` `(>= 5.1.0, << 5.2~)` and `holoscan-messages` 1.x. It holds no
 model.
 
 ## Accuracy

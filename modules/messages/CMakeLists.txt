@@ -31,6 +31,8 @@ include(CMakePackageConfigHelpers)
 
 find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core)
 find_package(CUDAToolkit REQUIRED)
+# The SDK minor release the installed packages accept: the one found here.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/holoscan_sdk_pin.cmake")
 
 # The three messages, generated from their FlatBuffers schemas into the public include
 # tree. Their largest encoded sizes hold frame ids of kMaxFrameIdBytes (camera_info.hpp);

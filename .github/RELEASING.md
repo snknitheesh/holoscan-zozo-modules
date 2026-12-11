@@ -57,8 +57,9 @@ It then configures the module with `-DPKG_holoscan_<name>=ON` (`-` becomes `_`),
 every major GPU architecture, runs CPack with the configuration that writes, and checks that the
 package is `holoscan-<name>_<version>_<arch>.deb` with that package name, version (the CMake
 project's) and architecture. In a second, fresh container, as root, it installs the package with
-`apt-get install` (which also installs its dependencies, `holoscan (>= 5.0.0)` among them, from
-the image's NVIDIA repositories), and builds and runs `tests/installed_consumer/` against `/usr`
+`apt-get install` (which also installs its dependencies from the image's NVIDIA repositories,
+among them the packages of the SDK minor release it was built against, such as
+`holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`), and builds and runs `tests/installed_consumer/` against `/usr`
 alone. Any failure fails the job, and nothing is published.
 
 To run the same steps on a machine with the CI image (`holoscan-modules-ci:local`) and a GPU:

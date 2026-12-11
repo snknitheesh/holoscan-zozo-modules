@@ -6,12 +6,14 @@
 # module installs.
 include("${PROJECT_SOURCE_DIR}/cmake/holohub_configure_deb.cmake")
 
-# "holoscan" is the Debian package of the SDK 5.0 on its platforms.
+# The SDK's own packages for the components the library links, from the SDK minor release it
+# is built against up to the next one (cmake/holoscan_sdk_pin.cmake).
+holoscan_sdk_debian_depends(_depends core sensor_io)
 holohub_configure_deb(
   NAME "holoscan-isp"
   DESCRIPTION "${PROJECT_DESCRIPTION}"
   VERSION "${PROJECT_VERSION}"
   VENDOR "zozo"
   CONTACT "zozo <snknitheesh@gmail.com>"
-  DEPENDS "holoscan (>= 5.0.0)"
+  DEPENDS "${_depends}"
 )

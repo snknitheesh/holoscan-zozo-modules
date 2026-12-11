@@ -317,7 +317,7 @@ holoscan --project-root modules/rectify package holoscan-rectify --language cpp 
 ```
 
 It writes `holoscan-rectify_1.0.0_<arch>.deb`, which installs to `/usr` and depends on
-`holoscan (>= 5.0.0)`, `holoscan-messages (>= 1.0.0)` and, when built with VPI, `libnvvpi4`.
+`holoscan-core-cuda-13 (>= 5.1.0, << 5.2~)`, `holoscan-messages (>= 1.0.0, << 2)` and, when built with VPI, `libnvvpi4`.
 
 ## Licenses
 
