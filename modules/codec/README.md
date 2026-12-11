@@ -91,7 +91,10 @@ their images come some access units later, in display order, each with its own a
 header, and the last ones with the access unit that ends the stream. The pts must then increase
 in the order the stream shows its frames, as presentation times do: Jetson Orin's decoder does
 not say which access unit a frame came from, so each frame takes the smallest pts still waiting. Jetson Orin's decoder gives
-the first images of a stream one or two access units late, then one per access unit. One
+the first images of a stream one or two access units late, then one per access unit; when a frame
+takes longer than its wait (`compute()` waits up to 200 ms for it), images come one or more
+access units late until the decoder has caught up, then on time again (`VideoDecoderOp` warns
+once, and `stop()` logs how many came late). One
 `compute()` emits up to 4 images with `low_latency`, and up to 17 without (the 16 frames a stream
 may hold back, and its own), which sizes the output's pool (`max_images_per_compute` sets
 another bound). More, as Jetson Orin's decoder may hand out when it falls behind, are copied out

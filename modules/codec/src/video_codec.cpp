@@ -393,9 +393,12 @@ struct VideoDecoder::Impl {
   // The copies the vector-returning decode() and flush() hand out, and their memory.
   std::vector<PitchedBuffer> pool;
   StopCheck stop_check;
+  // late() of the sessions before this one.
+  std::uint64_t late{};
 
   // Drops the session, and what it held.
   void end_session() {
+    if (session) late += session->late();
     session.reset();
     pts_of.clear();
   }
@@ -476,6 +479,9 @@ Codec VideoDecoder::codec() const noexcept { return impl_->codec; }
 Backend VideoDecoder::backend() const noexcept { return impl_->backend; }
 const std::string& VideoDecoder::backend_detail() const noexcept { return impl_->detail; }
 std::uint64_t VideoDecoder::skipped() const noexcept { return impl_->skipped; }
+std::uint64_t VideoDecoder::late() const noexcept {
+  return impl_->late + (impl_->session ? impl_->session->late() : 0U);
+}
 void VideoDecoder::set_stop_check(StopCheck check) { impl_->stop_check = std::move(check); }
 
 void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_t pts,

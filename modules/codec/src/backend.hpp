@@ -69,6 +69,9 @@ class DecoderBackend {
   // Whether each frame comes with the id of its own access unit. Otherwise the ids come in the
   // order the access units went in, which is the frames' own only when nothing is reordered.
   [[nodiscard]] virtual bool exact_ids() const noexcept = 0;
+  // With low latency, the access units whose frame came out of a later decode() than their own,
+  // as when the decoder fell behind.
+  [[nodiscard]] virtual std::uint64_t late() const noexcept { return 0; }
 
  protected:
   DecoderBackend() = default;

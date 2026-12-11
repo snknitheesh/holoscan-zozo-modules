@@ -21,6 +21,7 @@
 #include <holoscan/codec/test_video.hpp>
 
 #include "test_support.hpp"
+#include "v4l2_pacing.hpp"
 #include "wait.hpp"
 
 namespace holoscan::codec {
@@ -292,6 +293,34 @@ void check_blocking_caller() {
   VERIFY(caller.settle(1000ms));
 }
 
+// The v4l2 decoder's low-latency pacing: it stops waiting after one slow frame, and waits again
+// once the decoder has caught up; one slow frame makes one access unit late, not all that follow.
+void check_low_latency_pacing() {
+  detail::LowLatencyPacing pacing;
+  // Keeping up: each access unit's frame comes within the wait.
+  VERIFY(pacing.wait_for(0, false, 0));
+  VERIFY(pacing.wait_for(1, true, 0));
+  VERIFY(pacing.wait_for(2, true, 1));
+  // Access unit 2's frame is slow: the wait times out.
+  pacing.timed_out();
+  VERIFY(pacing.behind() && pacing.late() == 1);
+  // By access unit 3, frame 2 came out: caught up, so it waits again.
+  VERIFY(pacing.wait_for(3, true, 2));
+  VERIFY(!pacing.behind());
+  for (std::uint64_t id = 4; id < 100; ++id) {
+    VERIFY(pacing.wait_for(id, true, id - 1));
+  }
+  VERIFY(pacing.late() == 1 && pacing.falls() == 1);
+
+  // Still behind at the next access unit (frame 101 not out yet): it does not wait, and that
+  // access unit's frame comes late too, until the frames catch up.
+  pacing.timed_out();  // Access unit 100.
+  VERIFY(!pacing.wait_for(101, true, 99));
+  VERIFY(!pacing.wait_for(102, true, 100));
+  VERIFY(pacing.wait_for(103, true, 102));
+  VERIFY(pacing.late() == 4 && pacing.falls() == 2);
+}
+
 }  // namespace
 }  // namespace holoscan::codec
 
@@ -306,5 +335,6 @@ int main() {
       {"test video and PSNR", check_test_video},
       {"polling with a deadline", check_poll_until},
       {"blocking calls with a deadline", check_blocking_caller},
+      {"v4l2 low-latency pacing", check_low_latency_pacing},
   });
 }

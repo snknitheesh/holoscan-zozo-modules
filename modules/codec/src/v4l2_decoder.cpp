@@ -30,6 +30,7 @@
 #include "backend.hpp"
 #include "v4l2_device.hpp"
 #include "v4l2_nv_extensions.hpp"
+#include "v4l2_pacing.hpp"
 #include "wait.hpp"
 
 namespace holoscan::codec::detail {
@@ -172,11 +173,11 @@ class V4l2Decoder final : public DecoderBackend {
     std::memcpy(coded_buffers_[index].planes[0].data, access_unit.data(), access_unit.size());
     device_.queue(kCoded, index, {static_cast<std::uint32_t>(access_unit.size())}, id);
     coded_buffers_[index].queued = true;
-    // Low latency: the frame follows within a few milliseconds, so wait for it. Otherwise the
-    // decoder holds frames back, and hands them out with later access units or at flush().
-    // At the start of a stream the decoder first sets up its frame buffers, and gives its first
-    // frames one or two access units late; after that, each access unit's frame follows within
-    // a few milliseconds. Low latency waits for this access unit's own frame.
+    // Low latency: the frame follows within a few milliseconds, so wait for it, unless the decoder
+    // has fallen behind (LowLatencyPacing). Otherwise the decoder holds frames back, and hands
+    // them out with later access units or at flush(). At the start of a stream the decoder first
+    // sets up its frame buffers, and gives its first frames one or two access units late; after
+    // that, each access unit's frame follows within a few milliseconds.
     if (frame_buffers_.empty()) {
       if (!poll_until([&] { return collect(stream, sink) && !frame_buffers_.empty(); },
                       kSetUpTimeout, "v4l2 decoder: setting up for the stream")) {
@@ -184,17 +185,17 @@ class V4l2Decoder final : public DecoderBackend {
       }
       return;
     }
-    const bool caught_up = poll_until(
-        [&] {
-          return collect(stream, sink) &&
-                 (!low_latency_ || lagging_ || (shown_ && last_shown_ >= id));
-        },
+    const bool own_frame = low_latency_ && pacing_.wait_for(id, shown_, last_shown_);
+    const bool came = poll_until(
+        [&] { return collect(stream, sink) && (!own_frame || (shown_ && last_shown_ >= id)); },
         shown_ ? kFrameTimeout : kWarmUpTimeout, "v4l2 decoder: decoding a frame");
-    if (low_latency_ && shown_ && !caught_up) {
-      // The stream holds frames back after all: stop waiting for them, they come later.
-      lagging_ = true;
+    if (own_frame && shown_ && !came) {
+      // Behind: this frame and maybe a few more come with later access units.
+      pacing_.timed_out();
     }
   }
+
+  [[nodiscard]] std::uint64_t late() const noexcept override { return pacing_.late(); }
 
   // The decoder hands its frames the input buffers' timestamps in the order the buffers went in,
   // so with B-frames, frame and timestamp differ. With low latency the stream has none.
@@ -371,8 +372,8 @@ class V4l2Decoder final : public DecoderBackend {
   // Whether a frame has come out of this stream yet, and the id of the latest one.
   bool shown_{};
   std::uint64_t last_shown_{};
-  // Whether low latency gave up waiting for frames the stream holds back.
-  bool lagging_{};
+  // With low latency, whether to wait for each access unit's frame.
+  LowLatencyPacing pacing_;
   std::vector<V4l2Buffer> coded_buffers_;
   std::vector<V4l2Buffer> frame_buffers_;
   std::uint32_t frame_planes_{2};

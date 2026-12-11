@@ -218,6 +218,9 @@ struct VideoDecoderOp::State {
   std::uint64_t decoded{};
   std::uint64_t empty{};
   std::uint64_t ends{};
+  // Access units whose image came late (VideoDecoder::late()), of decoders replaced so far.
+  std::uint64_t late{};
+  bool late_logged{};
   // Frames waiting for room in the output, oldest first, and copies' memory to reuse.
   std::deque<Held> held;
   std::vector<Held> spare;
@@ -286,6 +289,7 @@ void VideoDecoderOp::start() {
   state.decoded = 0;
   state.empty = 0;
   state.ends = 0;
+  state.late = 0;
   state.held.clear();
   // The cold part of the setup, here rather than on the first access unit: loading the libraries,
   // opening the devices and choosing the backend. The hardware session itself needs the stream's
@@ -325,6 +329,13 @@ void VideoDecoderOp::stop() {
         "keyframe and {} empty ones gave none, {} were still in the decoder, and {} decoded "
         "frames were still waiting for room in the output",
         state.decoded, state.ends, skipped, state.empty, state.pending.size(), state.held.size());
+    if (const std::uint64_t late = state.late + (state.decoder ? state.decoder->late() : 0U);
+        late > 0) {
+      HOLOSCAN_LOG_INFO(
+          "VideoDecoderOp: {} access units' images came out with a later access unit than their "
+          "own, as the decoder fell behind",
+          late);
+    }
   }
   state.decoder.reset();
   state.pending.clear();
@@ -530,6 +541,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
               "are dropped",
               codec_name(codec), message.width, message.height, state.pending.size());
         }
+        if (state.decoder) state.late += state.decoder->late();
         state.decoder = std::make_unique<VideoDecoder>(codec, config_.backend, config_.low_latency);
         state.pending.clear();
         state.width = message.width;
@@ -557,6 +569,12 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       state.decoder->flush(stream, sink);
       state.pending.clear();
       ++state.ends;
+    }
+    if (!state.late_logged && state.decoder && state.decoder->late() > 0) {
+      state.late_logged = true;
+      HOLOSCAN_LOG_WARN(
+          "VideoDecoderOp: the decoder fell behind: until it catches up, images come out with a "
+          "later access unit than their own (counted at stop)");
     }
     // Room left after the decoding: frames it held, in order.
     if (auto drained = emit_held(); !drained) {

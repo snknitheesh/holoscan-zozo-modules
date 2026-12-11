@@ -166,6 +166,10 @@ class VideoDecoder {
   [[nodiscard]] std::vector<DecodedFrame> flush(cudaStream_t stream);
   // Access units given before the first keyframe, which were dropped.
   [[nodiscard]] std::uint64_t skipped() const noexcept;
+  // With low latency, access units whose frame came out of a later call than their own decode()
+  // (the v4l2 decoder, when it falls behind: it then stops waiting for each frame until it has
+  // caught up).
+  [[nodiscard]] std::uint64_t late() const noexcept;
   // As VideoEncoder::set_stop_check(), for decode() and flush().
   void set_stop_check(StopCheck check);
 
