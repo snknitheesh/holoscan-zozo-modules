@@ -172,7 +172,8 @@ module turns that into a clear, fast failure:
 - **Video Codec SDK headers**: the interface headers (MIT) of SDK 12.1, from FFmpeg's
   [nv-codec-headers](https://github.com/FFmpeg/nv-codec-headers) n12.1.14.1, downloaded at
   configure time and checked against their SHA-256; `HOLOSCAN_CODEC_NV_CODEC_HEADERS_DIR` points
-  at a local copy instead. The driver must support NVENC API 12.1 (R530 or newer).
+  at a local copy instead. NVENC API 12.1 needs R530 or newer, but CUDA 13, which the module
+  is built with, needs R580 or newer: that is the driver the module needs.
 - **VPI**: the `kV4l2` decoder loads VPI 4 privately (`RTLD_LOCAL`): loaded into the process's
   global namespace, its libraries make the V4L2 encoder in the same process fail to set up its
   VIC.
@@ -277,8 +278,8 @@ video and measures PSNR. `holoscan-codec_WITH_V4L2` tells whether the installed 
 
 - Holoscan SDK 5.1 (Core and Sensor I/O; Testing for the tests), CUDA 13, CMake 4.0 or later and a
   C++20 compiler.
-- At run time, an NVIDIA driver with `libnvidia-encode` and `libnvcuvid` (R530 or newer), or
-  Jetson Orin's V4L2 codec devices with VPI 4.
+- At run time, an NVIDIA driver with `libnvidia-encode` and `libnvcuvid` (R580 or newer, for
+  CUDA 13), or Jetson Orin's V4L2 codec devices with VPI 4.
 - At build time, the Video Codec SDK interface headers (downloaded, see above) and, for the `kV4l2`
   backend, VPI 4's headers (`vpi4-dev`, in the repository's CI image).
 
