@@ -163,7 +163,12 @@ class V4l2Encoder final : public EncoderBackend {
                           static_cast<std::size_t>(width_), static_cast<std::size_t>(height_ / 2),
                           cudaMemcpyDeviceToHost, stream);
     check_cuda(luma != cudaSuccess ? luma : chroma, "v4l2 encoder: copying the frame");
-    sync_stream(stream, "v4l2 encoder: copying the frame");
+    {
+      // Not stoppable: the copy writes into the device's buffers, which must not be released
+      // while it runs. Only its deadline ends it early.
+      const StopScope copy_finishes(StopCheck{});
+      sync_stream(stream, "v4l2 encoder: copying the frame");
+    }
     end_sync.reset();
     device_.queue(
         kRaw, index,

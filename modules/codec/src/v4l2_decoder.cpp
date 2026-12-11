@@ -340,7 +340,9 @@ class V4l2Decoder final : public DecoderBackend {
         .height = height,
     };
     sink(frame, id);
-    // The next frame is converted into the same memory.
+    // The next frame is converted into the same memory. Not stoppable, as the sink's work reads
+    // it: only its deadline ends the wait early.
+    const StopScope work_finishes(StopCheck{});
     sync_stream(stream, "v4l2 decoder: the sink's work on a frame");
   }
 

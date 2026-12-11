@@ -258,6 +258,9 @@ class NvcodecDecoder final : public DecoderBackend {
     }
     // The frame is unmapped next, so whatever the sink queued on the stream must finish first.
     try {
+      // Not stoppable: the sink's work reads the mapped surface, which must not be unmapped or
+      // destroyed while it runs. Only its deadline ends it early.
+      const StopScope work_finishes(StopCheck{});
       sync_stream(stream_, "nvcodec decoder: the sink's work on a frame");
     } catch (...) {
       if (!sink_error_) sink_error_ = std::current_exception();
