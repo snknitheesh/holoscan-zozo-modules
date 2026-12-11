@@ -260,8 +260,8 @@ class V4l2Decoder final : public DecoderBackend {
     while (device_.ioctl(VIDIOC_DQEVENT, &event) == 0) {
       if (event.type == v4l2_nv::kEventResolutionChange) {
         // The frames finished at the old size come out first: start_frames() turns the frame
-        // buffers off, which would drop them.
-        collect_frames(stream, sink, ended);
+        // buffers off, which would drop them. An empty one among them does not end the stream.
+        collect_frames(stream, sink, nullptr);
         start_frames();
         restarted = true;
       } else if (event.type == V4L2_EVENT_EOS) {
