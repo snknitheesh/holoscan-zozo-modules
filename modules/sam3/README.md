@@ -385,8 +385,10 @@ SAM 3 segments real scenes, for which see the SAM 3 paper.
 
 SAM 3 at 1008x1008, measured with SDK 5.0.0, CUDA 13.2 and TensorRT 10.16 in the repository's CI
 image. `trtexec` warms up before it measures (its default); the capture-to-instances figures are
-the demo's, over every frame of a run, the first included, with no warm-up left out. The Jetson
-Orin's power mode was not recorded.
+the demo's latency line (`sam3_segmentation --model DIR --count N --period-ms 10`, with the
+prompts and `--fp16` of the row), over every frame of a run, the first included, with no warm-up
+left out. The three-prompt FP16 run on the RTX 5090 is the 200-frame one the demo's README shows;
+the frame counts of the other runs, and the Jetson Orin's power mode, were not recorded.
 
 | | RTX 5090 (x86_64) | Jetson Orin (JetPack 7.2) |
 | --- | --- | --- |
