@@ -18,16 +18,15 @@ find_package(Python3 3.12 REQUIRED COMPONENTS Interpreter)
 add_executable(sam3_consumer main.cpp)
 target_link_libraries(sam3_consumer PRIVATE holoscan::sam3 holoscan::sam3_overlay)
 
-# A graph with the stub model, which the consumer writes to its working directory.
+# A graph with the stub model, which the consumer writes to its working directory. It
+# exits 0 only after printing its PASS verdict; the exit status decides, rather than a
+# PASS_REGULAR_EXPRESSION, with which CTest would ignore a crash after the verdict.
 add_test(
   NAME sam3_installed_consumer
   COMMAND sam3_consumer
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
 )
-set_tests_properties(
-  sam3_installed_consumer
-  PROPERTIES PASS_REGULAR_EXPRESSION "sam3_consumer: PASS" TIMEOUT 600
-)
+set_tests_properties(sam3_installed_consumer PROPERTIES TIMEOUT 600)
 
 # The model preparation tool is installed and runs.
 add_test(
