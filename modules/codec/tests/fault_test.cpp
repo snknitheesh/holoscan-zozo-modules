@@ -23,6 +23,7 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -41,6 +42,21 @@
 #include "wait.hpp"
 
 namespace holoscan::codec {
+
+// A hung GPU, for this binary's code (the module's sources are built into it): while
+// hung_gpu().hung is set, no stream finishes for cudaStreamQuery, and a wait of this binary's
+// code that cannot be bounded (cudaStreamSynchronize, or a copy into pageable host memory, which
+// returns only once it is done) is counted, as is a cudaFree, which waits for the whole device.
+struct HungGpu {
+  std::atomic<bool> hung{false};
+  std::atomic<int> unbounded_waits{0};
+  std::atomic<int> frees{0};
+};
+HungGpu& hung_gpu() {
+  static HungGpu instance;
+  return instance;
+}
+
 namespace {
 
 using std::chrono_literals::operator""ms;
@@ -73,6 +89,10 @@ struct Fakes {
   std::atomic<bool> inexact{false};
   // Whether the front end said the latest access unit gives a frame.
   std::atomic<bool> gives_frame{true};
+  // Whether the fake decoder keeps the first access unit's frame and hands it out with the next
+  // one's, as a reordering decoder does; and whether the GPU then hangs, once both are out.
+  std::atomic<bool> hold_back{false};
+  std::atomic<bool> hang_after_two{false};
 };
 Fakes& fakes() {
   static Fakes instance;
@@ -150,14 +170,21 @@ class FakeDecoder final : public detail::DecoderBackend {
       ++late_;
     }
     const auto* luma = static_cast<const std::uint8_t*>(memory_);
-    sink(detail::Nv12Frame{.luma = luma,
-                           .luma_pitch = pitch_,
-                           .chroma = luma + pitch_ * kSide,
-                           .chroma_pitch = pitch_,
-                           .width = kSide,
-                           .height = kSide},
-         id);
+    const detail::Nv12Frame frame{.luma = luma,
+                                  .luma_pitch = pitch_,
+                                  .chroma = luma + pitch_ * kSide,
+                                  .chroma_pitch = pitch_,
+                                  .width = kSide,
+                                  .height = kSide};
+    if (fakes().hold_back && !kept_) {
+      kept_ = id;
+      return;
+    }
+    const bool two = kept_.has_value();
+    if (kept_) sink(frame, *std::exchange(kept_, std::nullopt));
+    sink(frame, id);
     detail::sync_stream(stream, "fake decoder");
+    if (two && fakes().hang_after_two) hung_gpu().hung = true;
   }
   void flush(cudaStream_t /*stream*/, const detail::FrameSink& /*sink*/) override {}
   [[nodiscard]] bool exact_ids() const noexcept override { return !fakes().inexact; }
@@ -168,25 +195,12 @@ class FakeDecoder final : public detail::DecoderBackend {
   static constexpr int kSide = 160;
   std::uint64_t damaged_{};
   std::uint64_t late_{};
+  std::optional<std::uint64_t> kept_;
   void* memory_{};
   std::size_t pitch_{};
 };
 
 }  // namespace
-
-// A hung GPU, for this binary's code (the module's sources are built into it): while
-// hung_gpu().hung is set, no stream finishes for cudaStreamQuery, and a wait of this binary's
-// code that cannot be bounded (cudaStreamSynchronize, or a copy into pageable host memory, which
-// returns only once it is done) is counted, as is a cudaFree, which waits for the whole device.
-struct HungGpu {
-  std::atomic<bool> hung{false};
-  std::atomic<int> unbounded_waits{0};
-  std::atomic<int> frees{0};
-};
-HungGpu& hung_gpu() {
-  static HungGpu instance;
-  return instance;
-}
 
 template <typename Function>
 Function next_cuda(const char* name) {
@@ -307,6 +321,8 @@ void reset_fakes() {
   fakes().damage = false;
   fakes().inexact = false;
   fakes().stuck = false;
+  fakes().hold_back = false;
+  fakes().hang_after_two = false;
 }
 
 // A timeout is a DeviceTimeout, and drops the session: the next frame starts a new stream, with
@@ -644,6 +660,34 @@ void check_operator_stream_waits() {
              std::to_string(hung_gpu().unbounded_waits) + " waits without a deadline");
 }
 
+// An image held for the next compute() (two frames from the second access unit, one image per
+// compute()): on a GPU that then hangs, the wait for the reads of its emit, in the third
+// compute(), ends at its deadline with kTimeout.
+void check_held_image_wait() {
+  reset_fakes();
+  hung_gpu().unbounded_waits = 0;
+  fakes().hold_back = true;
+  fakes().hang_after_two = true;
+  VideoDecoderConfig config = decoder_config();
+  config.max_images_per_compute = 1;
+  auto decoder = holoscan::testing::create_operator_test<VideoDecoderOp>(config);
+  for (std::int64_t i = 0; i < 3; ++i) {
+    schema::EncodedVideoFrameT unit = unit_message();
+    unit.pts += i;
+    decoder.push("bitstream", unit);
+  }
+  decoder.output_device("image", holoscan::DeviceId{0});
+  decoder.capture_snapshot<holoscan::schema::ImageT>("image");
+  const auto decoded = decoder.run();
+  hung_gpu().hung = false;
+  reset_fakes();
+  VERIFY_MSG(!decoded.ok() && decoded.describe_failure().find("kTimeout") != std::string::npos &&
+                 decoded.describe_failure().find("held images") != std::string::npos,
+             decoded.describe_failure());
+  VERIFY_MSG(hung_gpu().unbounded_waits == 0,
+             std::to_string(hung_gpu().unbounded_waits) + " waits without a deadline");
+}
+
 // A run that stops while the hardware is waited for stops at once, without a failure from the
 // operator: its wait gives up.
 void check_operator_stops() {
@@ -741,6 +785,7 @@ int main(int argc, char** argv) {
       {"the image reader refuses malformed tensors", check_image_reader},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"the operators bound their own stream waits", check_operator_stream_waits},
+      {"the wait for a held image's emit is bounded", check_held_image_wait},
       {"a stopping run ends the encoder's wait", check_operator_stops},
   });
 }
