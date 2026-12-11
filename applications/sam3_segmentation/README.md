@@ -134,9 +134,10 @@ sends its last frame again until it is reported, as a frame may be lost on the w
 | --- | --- | --- |
 | `Sam3SegmentationOp` | None for GPU images; one `cudaStreamSynchronize` for pinned images whose memory the stream cannot hold (with SDK 5.1, those from the runtime's pool among them); a host image waits for its producer, and the first host image, or a larger one, for its staging buffer's allocation | Host images: one copy to the GPU (logged once); at the first image and at each prompt change, one wait and one upload of the prompts; more prompts than before also wait for their buffers' allocation |
 | `Sam3OverlayOp` | One `cudaStreamSynchronize` | The count, scores, boxes and prompt ids to pinned host memory, about 25 bytes per instance slot |
-| Reporter | One for the instances, which marks the latency, and one more when it reads the masks, labels or image | Only what the mode reads: the count; the scores, boxes and prompt ids when it verifies or prints; the masks when it verifies; the labels and the image when it writes images; the image for the reference check |
+| Reporter | One for the instances, which marks the latency, and one more when it reads the masks, labels or image; at the first image, or a larger one, the allocation of its pinned buffers | Only what the mode reads: the count; the scores, boxes and prompt ids when it verifies or prints; the masks when it verifies; the labels and the image when it writes images; the image for the reference check |
 | Synthetic source | None | GPU frames: one copy from pageable memory, which the driver stages before the call returns |
 | File source | Before each JPEG, a wait for the previous one's decode, which nvJPEG may still be reading the file's bytes for; it is normally long done | PPM: one copy from pageable memory |
+| Render check (offscreen) | One: it copies each rendered frame to the host and waits for the copy | Each rendered frame, width x height x 4 bytes |
 
 ### Options
 
