@@ -487,7 +487,11 @@ holoscan::Contract CameraSourceOp::contract() const {
 
 void CameraSourceOp::start() {
   release();
-  fd_ = open_camera(config_, pitch_);
+  try {
+    fd_ = open_camera(config_, pitch_);
+  } catch (const std::exception& error) {
+    throw holoscan::RuntimeError{holoscan::ErrorCode::kFailure, error.what()};
+  }
   emitted_ = 0;
   last_sequence_.reset();
   v4l2_requestbuffers request{};

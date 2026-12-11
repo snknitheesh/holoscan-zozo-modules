@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include <holoscan/core/errors.hpp>
 #include <holoscan/sam3/reference.hpp>
 
 #include "image_files.hpp"
@@ -196,14 +197,20 @@ void SegmentationReportOp::start() {
   seen_ = 0;
   last_frame_id_ = 0;
   if (config_.verify == Verify::kReference) {
-    table_ = s3::read_prompt_table(config_.segmenter.prompt_table);
+    try {
+      table_ = s3::read_prompt_table(config_.segmenter.prompt_table);
+    } catch (const std::exception& error) {
+      throw holoscan::RuntimeError{holoscan::ErrorCode::kFailure,
+                                   std::string("SegmentationReportOp: ") + error.what()};
+    }
   }
   if (const cudaError_t status =
           cudaEventCreateWithFlags(&instances_copied_, cudaEventDisableTiming);
       status != cudaSuccess) {
     instances_copied_ = nullptr;
-    throw std::runtime_error(std::string("SegmentationReportOp: cudaEventCreateWithFlags: ") +
-                             cudaGetErrorString(status));
+    throw holoscan::RuntimeError{holoscan::ErrorCode::kFailure,
+                                 std::string("SegmentationReportOp: cudaEventCreateWithFlags: ") +
+                                     cudaGetErrorString(status)};
   }
 }
 

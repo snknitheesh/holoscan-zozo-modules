@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <holoinfer/holoinfer.hpp>
+#include <holoscan/core/errors.hpp>
 #include <holoscan/core/tensor_contract.hpp>
 #include <holoscan/core/tensor_output_loan.hpp>
 #include <holoscan/logger/logger.hpp>
@@ -59,7 +60,7 @@ holoscan::Error cuda_failure(const char* what, cudaError_t status) {
 }
 
 [[noreturn]] void fail_start(const std::string& message) {
-  throw std::runtime_error("Sam3SegmentationOp: " + message);
+  throw holoscan::RuntimeError{holoscan::ErrorCode::kFailure, "Sam3SegmentationOp: " + message};
 }
 
 holoscan::TensorOutputSpec device_tensor(DLDataType dtype, std::uint32_t rank,
