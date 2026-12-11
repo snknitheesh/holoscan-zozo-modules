@@ -196,22 +196,22 @@ Thor (`kNvcodec`) passes the same thresholds in its CI lane. With a bitrate, the
 taken after the first five, as the stream's first keyframe must fit one frame's worth of bits; easy
 content takes less than the target. The RGB to NV12 conversion alone, at QP 0, gives about 51 dB.
 
-Throughput of `VideoEncoder` and `VideoDecoder` (the demo's `--benchmark` mode), in frames per second of the
-whole call (color conversion, the hardware, and the copies in and out), one stream at a time, low
-latency, 8 Mbit/s at 1080p and 20 Mbit/s at 2160p:
+Throughput of `VideoEncoder` and `VideoDecoder` (the demo's `--benchmark` mode), in frames per
+second of the whole call (color conversion, the hardware, and the copies in and out), one stream at
+a time, low latency, 8 Mbit/s at 1080p and 20 Mbit/s at 2160p, three runs of 300 frames on an
+RTX 5090 (driver 595.112, Holoscan SDK 5.1, CUDA 13.2). The GPU was running other work at the
+time, so these are lower bounds:
 
-| | x86_64 (RTX 5090) encode | decode | Jetson Thor encode | decode | Jetson Orin encode | decode |
-| --- | --- | --- | --- | --- | --- | --- |
-| H.264 1920x1080 | 700 | 2200 | 172 | 419 | 48 to 162 | 28 to 63 |
-| H.264 3840x2160 | 203 | 676 | 79 | 273 | 30 to 39 | 16 to 34 |
-| H.265 1920x1080 | 895 | 2120 | 190 | 418 | 50 to 152 | 43 to 81 |
-| H.265 3840x2160 | 467 | 629 | 124 | 274 | 30 to 37 | 22 to 31 |
+| | Encode | Decode |
+| --- | --- | --- |
+| H.264 1920x1080 | 366 to 395 | 419 to 437 |
+| H.264 3840x2160 | 141 to 146 | 354 to 386 |
+| H.265 1920x1080 | 367 to 405 | 402 to 431 |
+| H.265 3840x2160 | 229 to 252 | 351 to 367 |
 
-The Jetson Orin figures (MAXN power mode) vary from run to run with the CPU and engine clocks,
-which JetPack scales on demand; the ranges are those of six runs, one of them in CI. Jetson Thor's
-are from its CI lane. The Jetson Orin V4L2 path costs a copy into the encoder's buffers on the way
-in, and a VIC conversion on the way out, with a poll of the device queues for each frame (see
-below). These figures were measured before the waits below were cut; they are not re-measured.
+Jetson Thor and Jetson Orin are not measured at this version; `codec_demo --benchmark 300` measures
+them. The Jetson Orin V4L2 path costs a copy into the encoder's buffers on the way in, and a VIC
+conversion on the way out, with a poll of the device queues for each frame (see below).
 
 ### CPU waits and copies per frame
 
@@ -227,10 +227,6 @@ below). These figures were measured before the waits below were cut; they are no
 The operators name their waits in their first log line. `VideoDecoder::decode()` and `flush()`
 with a sink are the copy-free path the operator uses; the overloads that return a vector copy
 each frame once more into memory of the decoder's, reused by the next call.
-
-On the RTX 5090, encoding takes 1 to 3 % of the GPU's SMs (the color conversion) while NVENC runs
-at 32 % (1080p H.264) to 63 % (2160p H.265) of one engine's capacity; decoding takes 1 to 4 % of
-the SMs, NVDEC about 48 %. The demo's `ci` mode prints these figures in every CI lane.
 
 ## Use it in your graph
 
