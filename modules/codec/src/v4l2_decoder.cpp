@@ -259,6 +259,9 @@ class V4l2Decoder final : public DecoderBackend {
     v4l2_event event{};
     while (device_.ioctl(VIDIOC_DQEVENT, &event) == 0) {
       if (event.type == v4l2_nv::kEventResolutionChange) {
+        // The frames finished at the old size come out first: start_frames() turns the frame
+        // buffers off, which would drop them.
+        collect_frames(stream, sink, ended);
         start_frames();
         restarted = true;
       } else if (event.type == V4L2_EVENT_EOS) {
@@ -266,8 +269,14 @@ class V4l2Decoder final : public DecoderBackend {
       }
     }
     if (after_end && !restarted && ended != nullptr) *ended = true;
+    collect_frames(stream, sink, ended);
+    return true;
+  }
+
+  // Hands every finished frame to `sink`, setting `ended` at an empty frame buffer.
+  void collect_frames(cudaStream_t stream, const FrameSink& sink, bool* ended) {
     if (frame_buffers_.empty()) {
-      return true;
+      return;
     }
     V4l2Device::Dequeued done;
     while (device_.dequeue(kFrames, frame_planes_, done)) {
@@ -280,7 +289,6 @@ class V4l2Decoder final : public DecoderBackend {
       shown_ = true;
       last_shown_ = done.timestamp_us;
     }
-    return true;
   }
 
   // (Re)allocates the frame buffers at the stream's new size.
