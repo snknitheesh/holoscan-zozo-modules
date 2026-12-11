@@ -167,6 +167,10 @@ void check_h265() {
     VERIFY(analyze_access_unit(Codec::kH265, rasl).rasl);
   }
   VERIFY(!analyze_access_unit(Codec::kH265, trail).rasl);
+  Bytes end = trail;
+  append_nal(end, Codec::kH265, 36);  // End of sequence.
+  VERIFY(analyze_access_unit(Codec::kH265, end).end_of_sequence);
+  VERIFY(!analyze_access_unit(Codec::kH265, trail).end_of_sequence);
 }
 
 void check_degenerate_streams() {

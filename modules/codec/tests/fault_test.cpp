@@ -93,6 +93,8 @@ const Bytes kCra = [] {
 }();
 const Bytes kRasl{0, 0, 0, 1, 0x10, 0x01, 0xaf};
 const Bytes kTrail{0, 0, 0, 1, 0x02, 0x01, 0xaf};
+// A trailing picture that ends its sequence (an end of sequence NAL unit after it).
+const Bytes kTrailThenEnd{0, 0, 0, 1, 0x02, 0x01, 0xaf, 0, 0, 0, 1, 0x48, 0x01};
 
 void behave(Behavior behavior, const char* what) {
   if (behavior == Behavior::kTimesOut) {
@@ -416,6 +418,13 @@ void check_rasl_after_cra() {
   VERIFY_MSG(frames.size() == 1 && frames[0].pts == 40,
              "pts " + std::to_string(frames.empty() ? -1 : frames[0].pts));
   VERIFY(fakes().gives_frame);
+  // After an end of sequence, a CRA picture starts afresh: its RASL pictures are hidden too.
+  VERIFY(decoder.decode(kTrailThenEnd, 50, nullptr).size() == 1);
+  VERIFY(decoder.decode(kCra, 70, nullptr).size() == 1);
+  VERIFY(decoder.decode(kRasl, 60, nullptr).empty());
+  frames = decoder.decode(kTrail, 80, nullptr);
+  VERIFY_MSG(frames.size() == 1 && frames[0].pts == 80,
+             "pts " + std::to_string(frames.empty() ? -1 : frames[0].pts));
   fakes().inexact = false;
 }
 

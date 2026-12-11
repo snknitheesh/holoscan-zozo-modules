@@ -439,8 +439,9 @@ struct VideoDecoder::Impl {
   std::map<std::uint64_t, std::int64_t> pts_of;
   std::uint64_t skipped{};
   // H.265: after the CRA picture the session started at, or a BLA picture, the RASL pictures that
-  // follow (until the next random access picture) are not shown.
+  // follow (until the next random access picture) are not shown; so too after an end of sequence.
   bool rasl_hidden{};
+  bool after_end_of_sequence{};
   // The copies the vector-returning decode() and flush() hand out, and their memory.
   std::vector<PitchedBuffer> pool;
   StopCheck stop_check;
@@ -565,7 +566,11 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
   const std::uint64_t id = impl.next_id++;
   const AccessUnitInfo info = analyze_access_unit(impl.codec, access_unit);
   if (info.random_access) {
-    impl.rasl_hidden = !info.idr && (starts || info.bla);
+    impl.rasl_hidden = !info.idr && (starts || info.bla || impl.after_end_of_sequence);
+    impl.after_end_of_sequence = false;
+  }
+  if (info.end_of_sequence) {
+    impl.after_end_of_sequence = true;  // The next CRA picture starts afresh, as at a BLA.
   }
   // An access unit that gives no frame, without a slice (parameter sets alone) or a RASL picture
   // the decoder does not show, leaves no pts: one left waiting would be taken by the next frame

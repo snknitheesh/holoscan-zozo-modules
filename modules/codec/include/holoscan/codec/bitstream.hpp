@@ -48,6 +48,8 @@ struct AccessUnitInfo {
   // which a decoder does not show after a BLA picture or the CRA picture decoding started at.
   bool bla{};
   bool rasl{};
+  // H.265 only: an end of sequence NAL unit, after which a CRA picture is handled as a BLA one.
+  bool end_of_sequence{};
 };
 
 [[nodiscard]] AccessUnitInfo analyze_access_unit(Codec codec, std::span<const std::uint8_t> au);

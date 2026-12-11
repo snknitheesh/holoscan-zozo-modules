@@ -28,6 +28,7 @@ constexpr int kH265IdrWRadl = 19;
 constexpr int kH265IdrNLp = 20;
 constexpr int kH265CraNut = 21;
 constexpr int kH265Vps = 32;
+constexpr int kH265EndOfSequence = 36;
 constexpr int kH265Sps = 33;
 constexpr int kH265Pps = 34;
 
@@ -151,6 +152,7 @@ AccessUnitInfo analyze_access_unit(Codec codec, std::span<const std::uint8_t> au
       }
       info.bla = info.bla || (type >= kH265BlaWLp && type <= kH265BlaNLp);
       info.rasl = info.rasl || type == kH265RaslN || type == kH265RaslR;
+      info.end_of_sequence = info.end_of_sequence || type == kH265EndOfSequence;
     }
   }
   return info;
