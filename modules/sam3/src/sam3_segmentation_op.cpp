@@ -9,7 +9,9 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -165,6 +167,21 @@ void load(infer::InferContext& context, std::shared_ptr<infer::InferenceSpecs>& 
   }
 }
 
+// The models prepare_engines() has built or found cached in this process, by
+// path and precision, and those start() has warned about.
+std::mutex g_prepared_mutex;
+std::set<std::string> g_prepared;
+
+std::string prepared_key(const std::filesystem::path& model, bool fp16) {
+  return model.string() + (fp16 ? "|fp16" : "|fp32");
+}
+
+// Marks `model` prepared; returns whether it was not yet.
+bool mark_prepared(const std::filesystem::path& model, bool fp16) {
+  const std::lock_guard<std::mutex> lock(g_prepared_mutex);
+  return g_prepared.insert(prepared_key(model, fp16)).second;
+}
+
 // GPU memory, freed with the object.
 struct DeviceFree {
   void operator()(void* pointer) const noexcept { cudaFree(pointer); }
@@ -285,6 +302,7 @@ void prepare_engines(const Sam3SegmentationConfig& config) {
         model.string());
     infer::InferContext context;
     load(context, specs, model);
+    mark_prepared(model, config.fp16);
   }
 }
 
@@ -349,6 +367,14 @@ void Sam3SegmentationOp::start() {
     HOLOSCAN_LOG_INFO(
         "Sam3SegmentationOp: loading {}{}", model.string(),
         is_onnx(model) ? "; building its TensorRT engine takes a while when none is cached" : "");
+    // Once per model and process.
+    if (is_onnx(model) && mark_prepared(model, config_.fp16)) {
+      HOLOSCAN_LOG_WARN(
+          "Sam3SegmentationOp: prepare_engines() was not called for {}; without a cached engine, "
+          "TensorRT builds it here, inside the run, which holds up the graph (minutes for SAM 3). "
+          "Call prepare_engines() before running",
+          model.string());
+    }
   }
   auto engines = std::make_unique<Engines>();
   engines->encoder_specs = encoder_specs(config_);

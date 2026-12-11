@@ -13,6 +13,8 @@
 // Usage: sam3_operator_test DIR (a folder for the stub models and engines)
 
 #include <cuda_runtime_api.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
@@ -21,9 +23,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -440,6 +445,95 @@ void check_rejects_models() {
   check_run_fails(missing, image, "cannot load");
 }
 
+// What `body` writes to the standard output and error, where the SDK logs.
+template <typename Body>
+std::string captured_output(const std::string& name, Body&& body) {
+  const std::filesystem::path file = g_directory / (name + ".log");
+  std::fflush(stdout);
+  std::fflush(stderr);
+  const int saved_out = dup(STDOUT_FILENO);
+  const int saved_err = dup(STDERR_FILENO);
+  const int sink = open(file.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  if (saved_out < 0 || saved_err < 0 || sink < 0) {
+    for (const int fd : {saved_out, saved_err, sink}) {
+      if (fd >= 0) {
+        close(fd);
+      }
+    }
+    throw std::runtime_error("cannot redirect the output");
+  }
+  dup2(sink, STDOUT_FILENO);
+  dup2(sink, STDERR_FILENO);
+  close(sink);
+  try {
+    body();
+  } catch (...) {
+    std::fflush(stdout);
+    std::fflush(stderr);
+    dup2(saved_out, STDOUT_FILENO);
+    dup2(saved_err, STDERR_FILENO);
+    close(saved_out);
+    close(saved_err);
+    throw;
+  }
+  std::fflush(stdout);
+  std::fflush(stderr);
+  dup2(saved_out, STDOUT_FILENO);
+  dup2(saved_err, STDERR_FILENO);
+  close(saved_out);
+  close(saved_err);
+  std::ifstream in(file);
+  return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// A run whose engines were not prepared says so, once per model; one whose
+// engines were does not.
+void check_warns_unprepared() {
+  const std::string warning = "prepare_engines() was not called";
+  // The run's failure, if any, checked once the output is back.
+  std::string failure;
+  const auto run_once = [&failure](const Sam3SegmentationConfig& config) {
+    auto h = holoscan::testing::create_operator_test<Sam3SegmentationOp>(config);
+    h.push("image", scene_image(320, 240, 0, PixelFormat::kRgb8));
+    declare_outputs(h, config);
+    const auto result = h.run();
+    failure = result.ok() ? std::string{} : result.describe_failure();
+  };
+  // Copies of the stub that no earlier case ran, with the engines those cached,
+  // so that start() loads them rather than build them under the harness's
+  // watchdog. The engines are copied after the stub is written, which removes
+  // those beside it.
+  prepare_engines(stub_config());
+  const auto fresh_stub = [](const std::string& name) {
+    const std::filesystem::path folder = g_directory / name;
+    std::filesystem::create_directories(folder);
+    const StubModel files = write_stub_model(folder, g_shape);
+    for (const auto& entry : std::filesystem::directory_iterator(g_directory)) {
+      if (entry.is_regular_file() && entry.path().string().find(".engine.") != std::string::npos) {
+        std::filesystem::copy_file(entry.path(), folder / entry.path().filename(),
+                                   std::filesystem::copy_options::overwrite_existing);
+      }
+    }
+    Sam3SegmentationConfig config = stub_config();
+    config.encoder = files.encoder;
+    config.decoder = files.decoder;
+    return config;
+  };
+  const Sam3SegmentationConfig unprepared = fresh_stub("unprepared");
+  const std::string first = captured_output("unprepared", [&] { run_once(unprepared); });
+  VERIFY_MSG(failure.empty(), failure);
+  VERIFY_MSG(first.find(warning) != std::string::npos, "no warning in: " + first);
+  const std::string again = captured_output("unprepared_again", [&] { run_once(unprepared); });
+  VERIFY_MSG(failure.empty(), failure);
+  VERIFY_MSG(again.find(warning) == std::string::npos, "warned twice: " + again);
+  // Prepared before its first run, which then does not warn.
+  const Sam3SegmentationConfig prepared = fresh_stub("prepared");
+  prepare_engines(prepared);
+  const std::string quiet = captured_output("prepared", [&] { run_once(prepared); });
+  VERIFY_MSG(failure.empty(), failure);
+  VERIFY_MSG(quiet.find(warning) == std::string::npos, "warned after prepare_engines(): " + quiet);
+}
+
 void check_rejects_settings() {
   const auto rejects = [](auto edit) {
     Sam3SegmentationConfig config = stub_config();
@@ -728,6 +822,7 @@ int main(int argc, char** argv) {
          config.fp16 = true;
          s3::check_frames(config, PixelFormat::kRgb8, Memory::kDevice, {{640, 480}}, 2e-2F);
        }},
+      {"warns when the engines were not prepared", s3::check_warns_unprepared},
       {"rejects unusable images", s3::check_rejects_images},
       {"rejects unusable models", s3::check_rejects_models},
       {"rejects unusable settings", s3::check_rejects_settings},
