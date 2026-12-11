@@ -52,6 +52,9 @@ unchanged, the codec, the image's width and height, the `pts` (the header's
 whether it is a keyframe, its index in the stream, whether it ends the stream, and the access unit
 as a uint8 tensor in host memory, start codes included. The sample keeps the image's capture time
 and frame id. The `pts` orders the stream; only the header says when an image was captured.
+An operator of your own that sends or receives it includes
+`<holoscan/codec/encoded_video_frame_schema_traits.hpp>` (the operator headers include it), not
+the generated `encoded_video_frame_generated.h`, which does not compile on its own.
 
 `start()` chooses the backend and opens the file; when either fails, it throws, and the run fails
 at startup rather than at its first frame.
