@@ -548,20 +548,27 @@ void check_reordered_without_pts(Codec codec, bool exact) {
 // A stream with B-frames with low latency on, which it does not support: Jetson Orin's decoder
 // hands the images out in decode order, each with its own header, and VideoDecoderOp warns.
 void check_reordered_low_latency(Codec codec) {
+  const auto inputs = reordered_inputs(codec);
   std::vector<ImageSnapshot> decoded;
-  const std::string log =
-      test::output_of([&] { decoded = run_decoder(decoder_config(), reordered_inputs(codec)); });
+  const std::string log = test::output_of([&] { decoded = run_decoder(decoder_config(), inputs); });
   VERIFY_MSG(log.find("turn low_latency off") != std::string::npos,
              "no warning about images out of order");
-  VERIFY_MSG(decoded.size() == test::kReorderedFrames, std::to_string(decoded.size()) + " images");
+  VERIFY_MSG(decoded.size() == inputs.size(), std::to_string(decoded.size()) + " images");
+  for (std::size_t i = 0; i < decoded.size() && i < inputs.size(); ++i) {
+    const holoscan::schema::ImageT meta = decoded[i].metadata();
+    VERIFY_MSG(meta.header && meta.header->device_sequence == inputs[i].header->device_sequence,
+               "image " + std::to_string(i) + " does not carry its access unit's header");
+  }
 }
 
 // With room for 1 image per compute(), the frames the decoder hands out together (Jetson Orin's
 // gives a stream's first frames one or two access units late) are copied, held, and emitted
 // first by the next computes (the last ones by empty end-of-stream markers): none is lost and the
-// order and headers hold. A stream without reordering, as low latency needs; codec_fault_test
-// holds images on every platform, with a fake decoder.
-void check_held_images(Codec codec) {
+// order and headers hold. A stream without reordering, as low latency needs. NVDEC hands each
+// frame out with its own access unit, so there nothing is held (`late_frames` false) and only the
+// order and headers are checked; codec_fault_test holds images on every platform, with a fake
+// decoder.
+void check_held_images(Codec codec, bool late_frames) {
   constexpr std::uint32_t kFrames = 12;
   constexpr int kWidth = 640;
   constexpr int kHeight = 480;
@@ -576,7 +583,11 @@ void check_held_images(Codec codec) {
   for (int i = 0; i < 4; ++i) inputs.push_back(marker);
   VideoDecoderConfig config = decoder_config();
   config.max_images_per_compute = 1;
-  const auto decoded = run_decoder(config, inputs);
+  std::vector<ImageSnapshot> decoded;
+  const std::string log = test::output_of([&] { decoded = run_decoder(config, inputs); });
+  VERIFY_MSG(
+      !late_frames || log.find("copied and emitted first in the next ones") != std::string::npos,
+      "no image was held");
   VERIFY_MSG(decoded.size() == kFrames, std::to_string(decoded.size()) + " images");
   for (std::uint32_t i = 0; i < decoded.size(); ++i) {
     const holoscan::schema::ImageT meta = decoded[i].metadata();
@@ -967,8 +978,8 @@ int main() {
                        [=] { check_reordered_low_latency(codec); }});
     }
     cases.push_back({name + ": end of stream", [=] { check_end_of_stream(codec); }});
-    cases.push_back(
-        {name + ": images beyond one compute's room held", [=] { check_held_images(codec); }});
+    cases.push_back({name + ": images beyond one compute's room held",
+                     [=] { check_held_images(codec, !names_units(codec)); }});
     cases.push_back({name + ": no capture time made up", [=] { check_capture_time_kept(codec); }});
     cases.push_back({name + ": a decoder's burst fits a default edge",
                      [=] { check_decoder_feeds_encoder(codec); }});
