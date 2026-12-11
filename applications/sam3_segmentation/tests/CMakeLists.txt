@@ -123,15 +123,18 @@ set_tests_properties(
 )
 
 # The real-time path with the GPU far behind the source, slowed by compute-sanitizer's
-# memcheck: the outputs of samples the edges dropped stay held until the GPU is done with
-# them, so the segmenter skips the images it has no output slot for, and the run passes,
-# with the last frame. Skipped (exit 77) without compute-sanitizer.
+# memcheck: outputs stay held until the GPU is done with them, so the segmenter skips the
+# images it has no output slot for, and the run passes, with the last frame. The test
+# requires skipped images, the path it is for. Whether the edges also drop samples depends
+# on the platform's timing: on an RTX 5090 they do, while a Jetson Thor run skipped half
+# the images with none dropped, so `dropped=` may be absent. Skipped (exit 77) without
+# compute-sanitizer.
 find_program(SAM3_SEGMENTATION_COMPUTE_SANITIZER compute-sanitizer HINTS "${CUDAToolkit_BIN_DIR}")
 add_test(
   NAME sam3_app_realtime_slow_gpu
   COMMAND
     ${CMAKE_COMMAND} -DEXPECT_EXIT=0
-    "-DEXPECT_OUTPUT=frames=[0-9]+/100 .* dropped=[1-9][0-9]* skipped=[1-9][0-9]*.*verdict=PASS"
+    "-DEXPECT_OUTPUT=frames=[0-9]+/100 .* skipped=[1-9][0-9]*.*verdict=PASS"
     "-DSKIP_UNLESS_EXISTS=${SAM3_SEGMENTATION_COMPUTE_SANITIZER}" -P "${_run_and_match}" --
     "${SAM3_SEGMENTATION_COMPUTE_SANITIZER}" --tool memcheck $<TARGET_FILE:sam3_segmentation>
     ${_stub} --count 100 --period-ms 2 --realtime true
