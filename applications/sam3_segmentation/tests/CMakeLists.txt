@@ -209,7 +209,21 @@ add_test(
     "(echo blue && sleep 0.3 && echo green && sleep 0.3 && echo red, blue) | \"$1\" --model stub --count 200 --period-ms 5 --interactive true"
     sh $<TARGET_FILE:sam3_segmentation>
 )
-set_tests_properties(sam3_app_interactive PROPERTIES FIXTURES_REQUIRED sam3_stub)
+# Typing prompts does not turn off the watchdog: a reporter slower than the timeout fails
+# the run, which ends with its standard input still open.
+add_test(
+  NAME sam3_app_interactive_timeout
+  COMMAND
+    ${CMAKE_COMMAND} -DEXPECT_EXIT=1 "-DEXPECT_OUTPUT=timed out: no result for 1 s.*verdict=FAIL" -P
+    "${_run_and_match}" -- sh -c
+    "sleep 4 | \"$1\" --model stub --count 3 --period-ms 5 --interactive true --report-delay-ms 2500 --timeout-seconds 1"
+    sh $<TARGET_FILE:sam3_segmentation>
+)
+set_tests_properties(
+  sam3_app_interactive
+  sam3_app_interactive_timeout
+  PROPERTIES FIXTURES_REQUIRED sam3_stub
+)
 
 # Files that are no models fail before the run starts, when their engines are built.
 set(_junk "${CMAKE_CURRENT_BINARY_DIR}/junk")

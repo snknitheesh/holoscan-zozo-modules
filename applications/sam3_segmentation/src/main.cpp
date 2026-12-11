@@ -11,10 +11,13 @@
 // ones while it runs.
 
 #include <cuda_runtime_api.h>
+#include <poll.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -672,25 +675,83 @@ std::vector<std::uint8_t> expected_render(const Options& opts,
 }
 #endif
 
-// Reads comma-separated prompts from the standard input, one line at a
-// time, and hands them to the segmenter; a line it cannot use is reported
-// and ignored. Ends at the end of the input.
-void read_prompts(std::shared_ptr<s3::Sam3PromptControl> control) {
-  std::string line;
-  std::cout << kAppName << ": type prompts, comma-separated, and Enter\n" << std::flush;
-  while (std::getline(std::cin, line)) {
-    std::vector<s3::Sam3Prompt> prompts;
-    for (std::string& phrase : split_prompts(line)) {
-      prompts.push_back(s3::Sam3Prompt{.text = std::move(phrase)});
-    }
-    try {
-      control->set(std::move(prompts));
-      std::cout << kAppName << ": prompts now: " << line << '\n' << std::flush;
-    } catch (const std::invalid_argument& error) {
-      std::cout << kAppName << ": " << error.what() << '\n' << std::flush;
-    }
+// Hands one line of comma-separated prompts to the segmenter; a line it
+// cannot use is reported and ignored. Each line goes out in one write, as the
+// reporter prints from another thread.
+void use_prompt_line(s3::Sam3PromptControl& control, const std::string& line) {
+  std::vector<s3::Sam3Prompt> prompts;
+  for (std::string& phrase : split_prompts(line)) {
+    prompts.push_back(s3::Sam3Prompt{.text = std::move(phrase)});
+  }
+  try {
+    control.set(std::move(prompts));
+    std::cout << std::string(kAppName) + ": prompts now: " + line + '\n' << std::flush;
+  } catch (const std::invalid_argument& error) {
+    std::cout << std::string(kAppName) + ": " + error.what() + '\n' << std::flush;
   }
 }
+
+// Reads prompts from the standard input, one line at a time, on a thread of
+// its own, until the end of the input or until stopped. It waits for input
+// at most 100 ms at a time, so that stop() ends it promptly and the thread is
+// gone before the signal domain closes, as the domain requires of every
+// thread started after it.
+class PromptReader {
+ public:
+  explicit PromptReader(std::shared_ptr<s3::Sam3PromptControl> control)
+      : thread_([this, control = std::move(control)] { read(*control); }) {}
+  PromptReader(const PromptReader&) = delete;
+  PromptReader& operator=(const PromptReader&) = delete;
+  ~PromptReader() { stop(); }
+
+  void stop() {
+    stopping_.store(true, std::memory_order_relaxed);
+    if (thread_.joinable()) {
+      thread_.join();
+    }
+  }
+
+ private:
+  void read(s3::Sam3PromptControl& control) {
+    std::cout << std::string(kAppName) + ": type prompts, comma-separated, and Enter\n"
+              << std::flush;
+    std::string pending;
+    std::array<char, 256> buffer{};
+    while (!stopping_.load(std::memory_order_relaxed)) {
+      pollfd input{.fd = STDIN_FILENO, .events = POLLIN, .revents = 0};
+      const int ready = poll(&input, 1, 100);
+      if (ready < 0 && errno == EINTR) {
+        continue;
+      }
+      if (ready <= 0) {
+        if (ready < 0) {
+          return;
+        }
+        continue;
+      }
+      const ssize_t got = ::read(STDIN_FILENO, buffer.data(), buffer.size());
+      if (got < 0 && errno == EINTR) {
+        continue;
+      }
+      if (got <= 0) {
+        // The end of the input, with a last line that has no line break.
+        if (!pending.empty()) {
+          use_prompt_line(control, pending);
+        }
+        return;
+      }
+      pending.append(buffer.data(), static_cast<std::size_t>(got));
+      for (std::size_t end = pending.find('\n'); end != std::string::npos;
+           end = pending.find('\n')) {
+        use_prompt_line(control, pending.substr(0, end));
+        pending.erase(0, end + 1U);
+      }
+    }
+  }
+
+  std::atomic<bool> stopping_{false};
+  std::thread thread_;
+};
 
 using SignalDomain = holoscan::expected<holoscan::ManagedShutdownSignals, holoscan::Error>;
 
@@ -935,9 +996,9 @@ int execute(const Options& opts, SignalDomain& signals) {
   }
   // Build the TensorRT engines now rather than in start(): see prepare_engines().
   s3::prepare_engines(segmenter);
+  std::optional<PromptReader> prompt_reader;
   if (opts.interactive) {
-    // Detached: it may still wait for a line when the run ends.
-    std::thread(read_prompts, segmenter.prompt_control).detach();
+    prompt_reader.emplace(segmenter.prompt_control);
   }
   // The GPU memory the run takes: free memory before it, less the least free
   // during it. Other processes on the GPU change it too.
@@ -973,8 +1034,7 @@ int execute(const Options& opts, SignalDomain& signals) {
     if (const std::uint32_t frames_now = report->frames.load(); frames_now != seen) {
       seen = frames_now;
       last_progress = now;
-    } else if (!opts.interactive &&
-               now - last_progress >= (seen == 0 ? startup_patience : patience)) {
+    } else if (now - last_progress >= (seen == 0 ? startup_patience : patience)) {
       timed_out_after = seen == 0 ? opts.startup_timeout_seconds : opts.timeout_seconds;
       break;
     }
@@ -1002,6 +1062,10 @@ int execute(const Options& opts, SignalDomain& signals) {
                             holoscan::log_level() <= holoscan::LogLevel::ERROR;
   if (!session.diagnostics().empty() && !sdk_reported) {
     std::cerr << holoscan::format_diagnostics(session.diagnostics(), plan.graph()) << '\n';
+  }
+  // Every thread started after the signal domain ends before it closes.
+  if (prompt_reader) {
+    prompt_reader->stop();
   }
   if (signals) {
     if (auto closed = signals->close(); !closed) {
