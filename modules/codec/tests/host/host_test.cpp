@@ -10,9 +10,11 @@
 #include <condition_variable>
 #include <cstdint>
 #include <initializer_list>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -293,6 +295,26 @@ void check_blocking_caller() {
   VERIFY(caller.settle(1000ms));
 }
 
+// BlockingCaller: a call its caller gave up on before it started does not run once the caller is
+// gone: what it uses may be gone too.
+void check_abandoned_call() {
+  const auto ran = std::make_shared<std::atomic<int>>(0);
+  const StopCheck stopped = [] { return true; };
+  for (int attempt = 0; attempt < 2000; ++attempt) {
+    detail::BlockingCaller caller;
+    const detail::StopScope scope(stopped);
+    try {
+      caller.run([ran] { ++*ran; }, std::chrono::seconds{1}, "abandoned call");
+    } catch (const WaitCancelled&) {
+      // Given up on: the call may have started, or still be queued.
+    }
+  }
+  std::this_thread::sleep_for(std::chrono::milliseconds{100});
+  // A call that had started (or even returned) before its caller went runs; one still queued
+  // must not, and of 2000 some were still queued.
+  VERIFY_MSG(*ran < 2000, "all 2000 abandoned calls ran");
+}
+
 // The v4l2 decoder's low-latency pacing: it stops waiting after one slow frame, and waits again
 // once the decoder has caught up; one slow frame makes one access unit late, not all that follow.
 void check_low_latency_pacing() {
@@ -335,6 +357,7 @@ int main() {
       {"test video and PSNR", check_test_video},
       {"polling with a deadline", check_poll_until},
       {"blocking calls with a deadline", check_blocking_caller},
+      {"an abandoned call does not run", check_abandoned_call},
       {"v4l2 low-latency pacing", check_low_latency_pacing},
   });
 }

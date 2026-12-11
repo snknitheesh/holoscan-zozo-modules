@@ -165,7 +165,10 @@ class BlockingCaller {
       std::unique_lock lock(mutex);
       while (true) {
         wake.wait(lock, [this] { return quit || call != nullptr; });
-        if (!call) return;
+        if (quit) {
+          call = nullptr;  // Its owner is gone: a call not started yet does not run.
+          return;
+        }
         std::function<void()> next = std::exchange(call, nullptr);
         running = true;
         lock.unlock();
