@@ -33,10 +33,11 @@ namespace {
 
 constexpr DLDataType kUInt8{kDLUInt, 8U, 1U};
 // Images one compute() may emit, which sizes the output's pool. Low latency: one, or a few while
-// Jetson Orin's decoder catches up. Otherwise also every frame a stream holds back for
-// reordering, handed out together at its end: at most 16 in H.264 and H.265, and the access
-// unit's own. More are held (see Held) and emitted first in the next compute().
-constexpr std::uint32_t kMaxImagesLowLatency = 4;
+// Jetson Orin's decoder catches up (up to 5 seen, and the access unit's own). Otherwise also
+// every frame a stream holds back for reordering, handed out together at its end: at most 16 in
+// H.264 and H.265, and the access unit's own. More are held (see Held) and emitted first in the
+// next compute().
+constexpr std::uint32_t kMaxImagesLowLatency = 6;
 constexpr std::uint32_t kMaxImagesReordering = 17;
 // Access units whose image has not come out yet; beyond any stream's reordering, so one dropped
 // for room gave no image.
@@ -225,6 +226,7 @@ struct VideoDecoderOp::State {
   std::deque<Held> held;
   std::vector<Held> spare;
   bool held_logged{};
+  bool end_held_logged{};
 };
 
 void validate_config(const VideoDecoderConfig& config) {
@@ -233,6 +235,13 @@ void validate_config(const VideoDecoderConfig& config) {
   }
   if (pixel_format_name(config.output_format) == "unknown") {
     throw std::invalid_argument("output_format: unknown pixel format");
+  }
+  if (!config.low_latency && config.max_images_per_compute != 0 &&
+      config.max_images_per_compute < kMaxImagesReordering) {
+    // The frames a stream's end hands out would not fit, and wait for an access unit that a
+    // finite stream never sends.
+    throw std::invalid_argument("max_images_per_compute must be 0 or at least " +
+                                std::to_string(kMaxImagesReordering) + " without low_latency");
   }
   if (config.max_width < kMinFrameSide || config.max_height < kMinFrameSide ||
       config.max_width > kMaxFrameSide || config.max_height > kMaxFrameSide) {
@@ -570,6 +579,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       state.pending.clear();
       ++state.ends;
     }
+    const bool ending = end && state.decoder;
     if (!state.late_logged && state.decoder && state.decoder->late() > 0) {
       state.late_logged = true;
       HOLOSCAN_LOG_WARN(
@@ -579,6 +589,14 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
     // Room left after the decoding: frames it held, in order.
     if (auto drained = emit_held(); !drained) {
       return drained;
+    }
+    if (ending && !state.held.empty() && !state.end_held_logged) {
+      state.end_held_logged = true;
+      HOLOSCAN_LOG_WARN(
+          "VideoDecoderOp: {} images of the stream that just ended did not fit in this compute(); "
+          "they come out with the next access unit, and are lost if none comes (raise "
+          "max_images_per_compute)",
+          state.held.size());
     }
     // An access unit whose frame never came (a damaged one, say) leaves its entry: keep the newest.
     while (state.pending.size() > kMaxPending) {

@@ -36,9 +36,11 @@ struct VideoDecoderConfig {
   // later, and the last ones with the access unit that ends the stream (end_of_stream). See
   // VideoDecoder.
   bool low_latency{true};
-  // Images one compute() may emit, which sizes the output's pool; 0: 4 with low latency, 17
-  // without (the 16 frames a stream may hold back, and its own). More are copied out of the
-  // decoder and emitted first in the next compute(), so none is dropped.
+  // Images one compute() may emit, which sizes the output's pool; 0: 6 with low latency, 17
+  // without (the 16 frames a stream may hold back, and its own). Without low latency it must be
+  // 0 or at least 17, so that the frames a stream's end hands out fit. More are copied out of the
+  // decoder and emitted first in the next compute(), which needs another access unit: those
+  // still held when the run stops are lost (logged).
   std::uint32_t max_images_per_compute{0};
 };
 

@@ -95,10 +95,12 @@ the first images of a stream one or two access units late, then one per access u
 takes longer than its wait (`compute()` waits up to 200 ms for it), images come one or more
 access units late until the decoder has caught up, then on time again (`VideoDecoderOp` warns
 once, and `stop()` logs how many came late). One
-`compute()` emits up to 4 images with `low_latency`, and up to 17 without (the 16 frames a stream
+`compute()` emits up to 6 images with `low_latency`, and up to 17 without (the 16 frames a stream
 may hold back, and its own), which sizes the output's pool (`max_images_per_compute` sets
-another bound). More, as Jetson Orin's decoder may hand out when it falls behind, are copied out
-of the decoder and emitted first in the next `compute()`s: none is dropped (logged once).
+another bound, which without `low_latency` must be at least 17). More, as Jetson Orin's decoder
+may hand out when it falls behind, are copied out of the decoder and emitted first in the next
+`compute()`s, which needs another access unit (logged once): images still held when the run
+stops are lost, and `stop()` logs how many.
 
 ### End of stream
 

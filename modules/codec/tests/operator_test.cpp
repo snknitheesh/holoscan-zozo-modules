@@ -495,9 +495,9 @@ void check_reordered(Codec codec) {
   check_reordered_images(run_decoder(config, reordered_inputs(codec)));
 }
 
-// With room for 1 image per compute(), the frames the stream's end hands out are copied, held,
-// and emitted first by the next computes (here, empty end-of-stream markers): none is lost and
-// the order and headers hold.
+// With room for 1 image per compute(), the frames the decoder hands out together are copied,
+// held, and emitted first by the next computes (here, after the stream, empty end-of-stream
+// markers): none is lost and the order and headers hold.
 void check_held_images(Codec codec) {
   auto inputs = reordered_inputs(codec);
   schema::EncodedVideoFrameT marker = inputs.back();
@@ -505,7 +505,6 @@ void check_held_images(Codec codec) {
   marker.end_of_stream = true;
   for (int i = 0; i < 20; ++i) inputs.push_back(marker);
   VideoDecoderConfig config = decoder_config();
-  config.low_latency = false;
   config.max_images_per_compute = 1;
   check_reordered_images(run_decoder(config, inputs));
 }
@@ -737,6 +736,13 @@ void check_configs() {
   VideoDecoderConfig decoder;
   decoder.max_height = kMaxFrameSide + 1;
   VERIFY(test::throws<std::invalid_argument>([&] { VideoDecoderOp op(decoder); }));
+  // Without low latency, room for less than a stream's end hands out.
+  decoder = {};
+  decoder.low_latency = false;
+  decoder.max_images_per_compute = 16;
+  VERIFY(test::throws<std::invalid_argument>([&] { VideoDecoderOp op(decoder); }));
+  decoder.max_images_per_compute = 17;
+  VideoDecoderOp accepted(decoder);
 }
 
 bool usable(Codec codec) {
