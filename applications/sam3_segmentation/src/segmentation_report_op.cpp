@@ -276,58 +276,67 @@ holoscan::expected<void, holoscan::Error> SegmentationReportOp::process(
   const bool writes_images = !config_.image_dir.empty();
 
   // The instances, then the masks, labels and image the settings read, to
-  // pinned memory on the stream.
-  if (auto copied = fetch_async<std::int32_t>(count_sample->data(), stream, count_); !copied) {
-    return copied;
-  }
-  if (reads_instances) {
-    for (auto copied :
-         {fetch_async<float>(scores_sample->data(), stream, scores_),
-          fetch_async<float>(boxes_sample->data(), stream, boxes_),
-          fetch_async<std::int32_t>(prompt_ids_sample->data(), stream, prompt_ids_)}) {
-      if (!copied) {
-        return copied;
+  // pinned memory on the stream. After a refused input, the copies already
+  // queued are done before the failure returns, as stop() frees their
+  // destinations.
+  bool more = false;
+  std::optional<PixelFormat> format;
+  const auto queue_copies = [&]() -> holoscan::expected<void, holoscan::Error> {
+    if (auto copied = fetch_async<std::int32_t>(count_sample->data(), stream, count_); !copied) {
+      return copied;
+    }
+    if (reads_instances) {
+      for (auto copied :
+           {fetch_async<float>(scores_sample->data(), stream, scores_),
+            fetch_async<float>(boxes_sample->data(), stream, boxes_),
+            fetch_async<std::int32_t>(prompt_ids_sample->data(), stream, prompt_ids_)}) {
+        if (!copied) {
+          return copied;
+        }
       }
     }
-  }
-  if (stream != nullptr) {
-    if (const cudaError_t status = cudaEventRecord(instances_copied_, stream);
-        status != cudaSuccess) {
-      return holoscan::make_unexpected(cuda_failure("cudaEventRecord", status));
+    if (stream != nullptr) {
+      if (const cudaError_t status = cudaEventRecord(instances_copied_, stream);
+          status != cudaSuccess) {
+        return holoscan::make_unexpected(cuda_failure("cudaEventRecord", status));
+      }
     }
-  }
-  bool more = false;
-  if (verifies) {
-    if (auto copied = fetch_async<std::uint8_t>(mask_planes, stream, masks_); !copied) {
-      return copied;
+    if (verifies) {
+      if (auto copied = fetch_async<std::uint8_t>(mask_planes, stream, masks_); !copied) {
+        return copied;
+      }
+      more = true;
     }
-    more = true;
-  }
-  if (writes_images) {
-    if (auto copied = fetch_async<std::uint16_t>(label_image, stream, labels_); !copied) {
-      return copied;
+    if (writes_images) {
+      if (auto copied = fetch_async<std::uint16_t>(label_image, stream, labels_); !copied) {
+        return copied;
+      }
+      more = true;
     }
-    more = true;
-  }
-  std::optional<PixelFormat> format;
-  if (needs_image()) {
-    auto frame = image.selected_sample();
-    if (!frame) {
-      return holoscan::make_unexpected(std::move(frame).error());
+    if (needs_image()) {
+      auto frame = image.selected_sample();
+      if (!frame) {
+        return holoscan::make_unexpected(std::move(frame).error());
+      }
+      format = pixel_format(frame->data().encoding);
+      if (!format || !frame->data().data) {
+        return holoscan::make_unexpected(
+            invalid("can check only RGB8, BGR8, RGBA8 and BGRA8 images"));
+      }
+      const std::span<const std::int64_t> image_shape = frame->data().data->shape_span();
+      if (image_shape.size() != 3 || image_shape[0] != height || image_shape[1] != width) {
+        return holoscan::make_unexpected(invalid("the instances and their image differ in size"));
+      }
+      if (auto copied = fetch_async<std::uint8_t>(*frame->data().data, stream, pixels_); !copied) {
+        return copied;
+      }
+      more = true;
     }
-    format = pixel_format(frame->data().encoding);
-    if (!format || !frame->data().data) {
-      return holoscan::make_unexpected(
-          invalid("can check only RGB8, BGR8, RGBA8 and BGRA8 images"));
-    }
-    const std::span<const std::int64_t> image_shape = frame->data().data->shape_span();
-    if (image_shape.size() != 3 || image_shape[0] != height || image_shape[1] != width) {
-      return holoscan::make_unexpected(invalid("the instances and their image differ in size"));
-    }
-    if (auto copied = fetch_async<std::uint8_t>(*frame->data().data, stream, pixels_); !copied) {
-      return copied;
-    }
-    more = true;
+    return {};
+  };
+  if (auto queued = queue_copies(); !queued) {
+    cudaStreamSynchronize(stream);
+    return queued;
   }
 
   // The instances are on the host now: the time since capture is the latency
