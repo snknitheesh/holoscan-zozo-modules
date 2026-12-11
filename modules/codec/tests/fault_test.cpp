@@ -62,6 +62,9 @@ struct Fakes {
   // nvcodec's engine never answers, as after a wedge; a v4l2 backend exists and works.
   std::atomic<bool> nvcodec_hung{false};
   std::atomic<bool> v4l2{false};
+  // The fake encoder reports its session stuck, and records the frame memory it was given.
+  std::atomic<bool> stuck{false};
+  std::atomic<const std::uint8_t*> frame{nullptr};
   // Each access unit the fake decoder decodes counts as damaged, and as late.
   std::atomic<bool> damage{false};
   // The fake decoder does not say which access unit a frame came from (as v4l2 without low
@@ -94,14 +97,16 @@ void behave(Behavior behavior, const char* what) {
 class FakeEncoder final : public detail::EncoderBackend {
  public:
   explicit FakeEncoder(Backend backend) : backend_(backend) { ++fakes().encoders; }
-  std::vector<std::uint8_t> encode(const detail::Nv12Frame& /*frame*/, bool keyframe,
+  std::vector<std::uint8_t> encode(const detail::Nv12Frame& frame, bool keyframe,
                                    cudaStream_t /*stream*/) override {
+    fakes().frame = frame.luma;
     if (backend_ == Backend::kNvcodec && fakes().nvcodec_hung) {
       std::this_thread::sleep_for(std::chrono::seconds{30});  // Not even stoppable.
     }
     behave(fakes().encode, "fake encoder");
     return keyframe ? kKeyframe : kInterframe;
   }
+  [[nodiscard]] bool stuck() const noexcept override { return fakes().stuck; }
 
  private:
   Backend backend_;
@@ -211,6 +216,7 @@ void reset_fakes() {
   fakes().decoders = 0;
   fakes().damage = false;
   fakes().inexact = false;
+  fakes().stuck = false;
 }
 
 // A timeout is a DeviceTimeout, and drops the session: the next frame starts a new stream, with
@@ -242,6 +248,39 @@ void check_decoder_timeout() {
   VERIFY(decoder.skipped() == 1);
   VERIFY(decoder.decode(kKeyframe, 3, nullptr).size() == 1);
   VERIFY_MSG(fakes().decoders == 2, std::to_string(fakes().decoders) + " sessions");
+}
+
+// Whether `memory` is still an allocation of the CUDA runtime.
+bool allocated(const void* memory) {
+  cudaPointerAttributes attributes{};
+  return cudaPointerGetAttributes(&attributes, memory) == cudaSuccess &&
+         attributes.type == cudaMemoryTypeDevice;
+}
+
+// A session dropped while stuck keeps the frame it was given allocated, as the hardware may
+// still read it; the next session gets a frame of its own. After one that is not stuck, the next
+// session reuses the frame.
+void check_stuck_session() {
+  reset_fakes();
+  const GrayImage gray;
+  VideoEncoder encoder(settings());
+  VERIFY(encoder.encode(gray.image(), 0, nullptr).index == 0);
+  const std::uint8_t* const first = fakes().frame;
+  fakes().encode = Behavior::kTimesOut;
+  fakes().stuck = true;
+  VERIFY(test::throws<DeviceTimeout>([&] { (void)encoder.encode(gray.image(), 1, nullptr); }));
+  fakes().encode = Behavior::kWorks;
+  fakes().stuck = false;
+  VERIFY_MSG(allocated(first), "the stuck session's frame was freed");
+  VERIFY(encoder.encode(gray.image(), 2, nullptr).index == 0);
+  const std::uint8_t* const second = fakes().frame;
+  VERIFY(second != first);
+  detail::check_cuda(cudaFree(const_cast<std::uint8_t*>(first)), "cudaFree");  // The test's own.
+  fakes().encode = Behavior::kTimesOut;
+  VERIFY(test::throws<DeviceTimeout>([&] { (void)encoder.encode(gray.image(), 3, nullptr); }));
+  fakes().encode = Behavior::kWorks;
+  VERIFY(encoder.encode(gray.image(), 4, nullptr).index == 0);
+  VERIFY_MSG(fakes().frame == second, "a session that was not stuck gave up its frame");
 }
 
 // The damaged and late frames a session counts stay counted after the session ends.
@@ -501,6 +540,7 @@ int main(int argc, char** argv) {
       {"a timeout drops the decoder's session", check_decoder_timeout},
       {"a stop check ends a wait", check_stop_check},
       {"damaged and late frames stay counted", check_counts_kept},
+      {"a stuck session keeps its frame", check_stuck_session},
       {"parameter sets alone leave no pts behind", check_parameter_sets_alone},
       {"the image reader refuses malformed tensors", check_image_reader},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
