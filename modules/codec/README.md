@@ -13,7 +13,7 @@ raw stream to a file; `VideoDecoderOp` takes access units and emits images in de
 | Headers | `<holoscan/codec/...>` |
 | C++ namespace | `holoscan::codec` |
 | Debian package | `holoscan-codec` |
-| Platforms | x86_64; aarch64 (Jetson Thor and Jetson Orin, JetPack 7.2) |
+| Platforms | x86_64; aarch64 (Jetson Thor, JetPack 7.2; Jetson Orin, JetPack 7.2, not yet verified at this version) |
 
 ## Operators
 
@@ -127,7 +127,7 @@ VideoDecoderOp: h264 and h265 on the v4l2 backend (NVDEC through /dev/v4l2-nvdec
 | Backend | Platforms | Encoding | Decoding |
 | --- | --- | --- | --- |
 | `kNvcodec` | x86_64 with an NVIDIA GPU; Jetson Thor (JetPack 7.2) | NVENC through the Video Codec SDK (`libnvidia-encode`), reading NV12 straight from device memory | NVDEC through the Video Codec SDK (`libnvcuvid`); each frame mapped in device memory and copied out |
-| `kV4l2` | Jetson Orin (JetPack 7.2) | NVENC through `/dev/v4l2-nvenc` and NVIDIA's libv4l2; each frame copied from device memory into the device's input buffer (pinned, so a DMA copy) | NVDEC through `/dev/v4l2-nvdec`; the block-linear frames laid out pitch-linear in device memory by the VIC, through VPI 4 |
+| `kV4l2` | Jetson Orin (JetPack 7.2; not yet verified on hardware at this version) | NVENC through `/dev/v4l2-nvenc` and NVIDIA's libv4l2; each frame copied from device memory into the device's input buffer (pinned, so a DMA copy) | NVDEC through `/dev/v4l2-nvdec`; the block-linear frames laid out pitch-linear in device memory by the VIC, through VPI 4 |
 | `kAuto` | Any | Opt-in: the first of the two that works here, probed once | The same |
 
 `kNvcodec` is the default, which works on x86_64 and Jetson Thor; on Jetson Orin, choose `kV4l2`,
@@ -191,10 +191,10 @@ measures it; the test's threshold per setting is the first column:
 | `kCbr` 8 Mbit/s | 36 / 32 dB | 40.5 dB, 5.2 Mbit/s | 39.9 dB, 4.4 Mbit/s | 41.5 dB, 3.5 Mbit/s | 41.3 dB, 4.2 Mbit/s |
 | `kVbr` 2 Mbit/s | 28 / 19 dB | 30.5 dB, 1.8 Mbit/s | 30.0 dB, 1.6 Mbit/s | 37.4 dB, 1.7 Mbit/s | 32.1 dB, 1.2 Mbit/s |
 
-Jetson Thor (`kNvcodec`, in its CI lane) measures within 1 dB of the RTX 5090 at every
-setting. With a bitrate, the worst frame is taken after the first five, as the stream's first keyframe
-must fit one frame's worth of bits; easy content takes less than the target. The RGB to NV12
-conversion alone, at QP 0, gives about 51 dB.
+The Jetson Orin columns were measured with an earlier version of the `kV4l2` backend. Jetson
+Thor (`kNvcodec`) passes the same thresholds in its CI lane. With a bitrate, the worst frame is
+taken after the first five, as the stream's first keyframe must fit one frame's worth of bits; easy
+content takes less than the target. The RGB to NV12 conversion alone, at QP 0, gives about 51 dB.
 
 Throughput of `VideoEncoder` and `VideoDecoder` (the demo's `--benchmark` mode), in frames per second of the
 whole call (color conversion, the hardware, and the copies in and out), one stream at a time, low

@@ -4,7 +4,7 @@
     "name": "holoscan-codec",
     "version": "1.0.0",
     "support_level": "community",
-    "description": "Hardware H.264 and H.265 video encoding and decoding of GPU images: NVENC and NVDEC through the Video Codec SDK on discrete GPUs and Jetson Thor, and through the V4L2 codec devices on Jetson Orin.",
+    "description": "Hardware H.264 and H.265 video encoding and decoding of GPU images: NVENC and NVDEC through the Video Codec SDK on discrete GPUs and Jetson Thor, and through the V4L2 codec devices on Jetson Orin (not yet verified on hardware at this version).",
     "authors": [
       {
         "name": "zozo",
