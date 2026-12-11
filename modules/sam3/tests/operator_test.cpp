@@ -714,6 +714,14 @@ int main(int argc, char** argv) {
          VERIFY(s3::test::throws<std::invalid_argument>(
              [&] { config.prompt_control->set({{.boxes = {box, box, box}}}); }));
        }},
+      {"without CUDA graphs, the same instances as with them",
+       [] {
+         // Every other case runs with CUDA graphs (the default); this one
+         // eagerly, against the same reference.
+         s3::Sam3SegmentationConfig config = s3::stub_config();
+         config.cuda_graphs = false;
+         s3::check_frames(config, PixelFormat::kRgb8, Memory::kDevice, {{640, 480}, {640, 480}});
+       }},
       {"FP16 engines",
        [] {
          s3::Sam3SegmentationConfig config = s3::stub_config();
