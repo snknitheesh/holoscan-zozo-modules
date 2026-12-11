@@ -419,8 +419,8 @@ void check_more_surfaces(Codec codec, Backend backend) {
   settings.rate_control = RateControl::kConstQp;
   settings.qp = 22;
   VideoEncoder encoder(settings);
-  const auto first = encode_video(encoder, test::kReorderedWidth, test::kReorderedHeight, kFirst,
-                                  0, -100);
+  const auto first =
+      encode_video(encoder, test::kReorderedWidth, test::kReorderedHeight, kFirst, 0, -100);
   Stream stream;
   VideoDecoder decoder(codec, backend, false);
   std::vector<HostFrame> frames;

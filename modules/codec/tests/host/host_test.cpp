@@ -9,8 +9,8 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
-#include <mutex>
 #include <initializer_list>
+#include <mutex>
 #include <span>
 #include <stdexcept>
 #include <utility>

@@ -312,7 +312,8 @@ holoscan::expected<void, holoscan::Error> RenderCheckOp::compute(
   std::int64_t original_index = -1;
   for (std::int64_t candidate = std::max<std::int64_t>(0, decoded_index - config_.in_flight);
        decoded_index >= 0 && candidate <= decoded_index; ++candidate) {
-    const double quality = half_psnr(host_, config_.width, config_.height, 0, source_frame(candidate));
+    const double quality =
+        half_psnr(host_, config_.width, config_.height, 0, source_frame(candidate));
     if (quality > original_quality) {
       original_quality = quality;
       original_index = candidate;

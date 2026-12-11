@@ -16,8 +16,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <cctype>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -636,9 +636,9 @@ class ImageSourceOp final : public holoscan::Operator<> {
       holoscan::ExecutionContext& /*context*/) override {
     if (sent_ >= kFrames) return {};
     const auto pixels = render_test_frame(kWidth, kHeight, sent_);
-    auto loan = image.allocate_tensor(holoscan::TensorLoanRequest{
-        .shape = std::array<std::int64_t, 3>{kHeight, kWidth, 3},
-        .dtype = DLDataType{kDLUInt, 8U, 1U}});
+    auto loan = image.allocate_tensor(
+        holoscan::TensorLoanRequest{.shape = std::array<std::int64_t, 3>{kHeight, kWidth, 3},
+                                    .dtype = DLDataType{kDLUInt, 8U, 1U}});
     if (!loan) return holoscan::make_unexpected(std::move(loan).error());
     auto written = loan->write_host_and_commit([&](const holoscan::TensorOutputWriteGuard& writer)
                                                    -> holoscan::expected<void, holoscan::Error> {
@@ -916,9 +916,10 @@ int main() {
     cases.push_back(
         {name + ": images beyond one compute's room held", [=] { check_held_images(codec); }});
     cases.push_back({name + ": no capture time made up", [=] { check_capture_time_kept(codec); }});
+    cases.push_back({name + ": a decoder's burst fits a default edge",
+                     [=] { check_decoder_feeds_encoder(codec); }});
     cases.push_back(
-        {name + ": a decoder's burst fits a default edge", [=] { check_decoder_feeds_encoder(codec); }});
-    cases.push_back({name + ": an output without room holds images", [=] { check_output_full(codec); }});
+        {name + ": an output without room holds images", [=] { check_output_full(codec); }});
   }
   if (const auto required = test::ci_backend()) {
     // In CI the lane's backend must work, and be what auto picks.

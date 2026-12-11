@@ -422,10 +422,9 @@ int execute(const Options& opts, SignalDomain& signals) {
       sink = viz::CudaSinkDesc{
           .width = 2 * width, .height = height, .format = viz::ImageFormat::kR8G8B8A8Unorm};
     }
-    auto visualizer =
-        graph.op<viz::HolovizOp>("holoviz", std::move(layers), std::move(sink),
-                                 viz::HolovizOpOptions{.trigger = viz::LayerTrigger{0},
-                                                       .max_input_age = max_input_age});
+    auto visualizer = graph.op<viz::HolovizOp>(
+        "holoviz", std::move(layers), std::move(sink),
+        viz::HolovizOpOptions{.trigger = viz::LayerTrigger{0}, .max_input_age = max_input_age});
     graph.add_flow(decoder->image, visualizer->image_layer_input(0), newest());
     // HoloViz shows the newest original no newer than the decoded frame: keep a few, so that the
     // decoded frame's own original is still there when it arrives.
@@ -522,9 +521,8 @@ int execute(const Options& opts, SignalDomain& signals) {
   }
   const bool stopped = !timed_out && termination == holoscan::RunTermination::kStopped;
   // Every rendered frame shows both halves right (see RenderCheckOp).
-  const bool rendered_ok =
-      opts.display != Display::kOffscreen ||
-      (report->rendered > 0 && report->rendered_matched == report->rendered);
+  const bool rendered_ok = opts.display != Display::kOffscreen ||
+                           (report->rendered > 0 && report->rendered_matched == report->rendered);
   const bool passed = !timed_out && session.diagnostics().empty() &&
                       termination == holoscan::RunTermination::kRequestedCompleted &&
                       done == frames && report->failures.empty() && rendered_ok;

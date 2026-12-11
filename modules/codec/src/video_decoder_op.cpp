@@ -619,13 +619,13 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
             "time",
             message.pts);
       }
-      const auto entry =
-          state.pending.emplace(state.decoder->units(), Pending{.header = message.header,
-                                                                .width = message.width,
-                                                                .height = message.height,
-                                                                .pts = message.pts,
-                                                                .metadata = sample->metadata})
-              .first;
+      const auto entry = state.pending
+                             .emplace(state.decoder->units(), Pending{.header = message.header,
+                                                                      .width = message.width,
+                                                                      .height = message.height,
+                                                                      .pts = message.pts,
+                                                                      .metadata = sample->metadata})
+                             .first;
       const std::uint64_t skipped_before = state.decoder->skipped();
       state.decoder->decode(access_unit, message.pts, stream, sink);
       if (state.decoder->skipped() != skipped_before) {

@@ -307,8 +307,9 @@ holoscan::expected<void, holoscan::Error> VideoEncoderOp::compute(
     // to decode the next, so it cannot be dropped, and its consumer has to keep up.
     holoscan::Error error = std::move(loan).error();
     if (error.code == holoscan::ErrorCode::kResourceExhausted) {
-      error.message = "VideoEncoderOp: the output has no buffer free for an access unit, which "
-                      "cannot be dropped; its consumer must keep up";
+      error.message =
+          "VideoEncoderOp: the output has no buffer free for an access unit, which "
+          "cannot be dropped; its consumer must keep up";
     }
     return holoscan::make_unexpected(std::move(error));
   }

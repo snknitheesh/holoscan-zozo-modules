@@ -244,9 +244,9 @@ void check_counts_kept() {
   VERIFY(decoder.flush(nullptr).empty());  // Ends the session.
   VERIFY(decoder.damaged() == 1 && decoder.late() == 1);
   VERIFY(decoder.decode(kKeyframe, 1, nullptr).size() == 1);
-  VERIFY_MSG(decoder.damaged() == 2 && decoder.late() == 2,
-             std::to_string(decoder.damaged()) + " damaged, " + std::to_string(decoder.late()) +
-                 " late");
+  VERIFY_MSG(
+      decoder.damaged() == 2 && decoder.late() == 2,
+      std::to_string(decoder.damaged()) + " damaged, " + std::to_string(decoder.late()) + " late");
 }
 
 // A host tensor over `bytes` (which outlive it), with `shape`, `strides` in elements, and `dtype`.

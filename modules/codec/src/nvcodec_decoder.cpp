@@ -289,7 +289,6 @@ class NvcodecDecoder final : public DecoderBackend {
     return status.decodeStatus;
   }
 
-
   static int CUDAAPI on_sequence(void* self, CUVIDEOFORMAT* format) {
     return static_cast<NvcodecDecoder*>(self)->sequence(*format);
   }

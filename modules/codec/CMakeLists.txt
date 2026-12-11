@@ -66,8 +66,11 @@ if(HOLOSCAN_CODEC_NV_CODEC_HEADERS_DIR)
   set(_nv_codec_include "${HOLOSCAN_CODEC_NV_CODEC_HEADERS_DIR}")
 else()
   # Shown before a download that fails offline, with the way around it.
-  message(STATUS "holoscan-codec: downloading nv-codec-headers n12.1.14.1 from GitHub; offline, "
-                 "set HOLOSCAN_CODEC_NV_CODEC_HEADERS_DIR to a local copy of its include folder")
+  message(
+    STATUS
+    "holoscan-codec: downloading nv-codec-headers n12.1.14.1 from GitHub; offline, "
+    "set HOLOSCAN_CODEC_NV_CODEC_HEADERS_DIR to a local copy of its include folder"
+  )
   include(FetchContent)
   FetchContent_Declare(
     holoscan_codec_nv_codec_headers

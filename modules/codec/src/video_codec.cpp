@@ -9,8 +9,8 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
-#include <future>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -123,14 +123,14 @@ std::string run_self_test(Backend backend, Codec codec, bool decode, int device)
       auto encoder = backend == Backend::kNvcodec
                          ? detail::create_nvcodec_encoder(settings, kSelfTestSide, kSelfTestSide)
                          : detail::create_v4l2_encoder(settings, kSelfTestSide, kSelfTestSide);
-      access_unit = encoder->encode(
-          detail::Nv12Frame{.luma = nv12.data,
-                            .luma_pitch = nv12.pitch,
-                            .chroma = nv12.data + nv12.pitch * kSelfTestSide,
-                            .chroma_pitch = nv12.pitch,
-                            .width = kSelfTestSide,
-                            .height = kSelfTestSide},
-          true, nullptr);
+      access_unit =
+          encoder->encode(detail::Nv12Frame{.luma = nv12.data,
+                                            .luma_pitch = nv12.pitch,
+                                            .chroma = nv12.data + nv12.pitch * kSelfTestSide,
+                                            .chroma_pitch = nv12.pitch,
+                                            .width = kSelfTestSide,
+                                            .height = kSelfTestSide},
+                          true, nullptr);
     }
     if (access_unit.empty()) {
       return "the test frame encoded to nothing";
@@ -215,7 +215,8 @@ CodecStatuses probe_cached(Codec codec) {
         {.backend = Backend::kV4l2, .available = v4l2.available, .detail = v4l2.detail},
     };
   };
-  return cache.emplace(codec, CodecStatuses{statuses(nvenc, v4l2_encoder), statuses(nvdec, v4l2_decoder)})
+  return cache
+      .emplace(codec, CodecStatuses{statuses(nvenc, v4l2_encoder), statuses(nvdec, v4l2_decoder)})
       .first->second;
 }
 
