@@ -535,6 +535,13 @@ void Sam3SegmentationOp::start() {
   }
   control_generation_ = 0;
   poll_control();
+  // The buffers for these prompts, so that the first image does not wait
+  // for their allocation (more prompts later grow them).
+  try {
+    reserve_prompts(static_cast<int>(pending_ ? pending_->size() : active_.size()));
+  } catch (const std::runtime_error& error) {
+    fail_start(error.what());
+  }
 }
 
 void Sam3SegmentationOp::stop() {
@@ -586,6 +593,42 @@ void Sam3SegmentationOp::release() noexcept {
   }
 }
 
+void Sam3SegmentationOp::reserve_prompts(int count) {
+  Engines& e = *engines_;
+  if (count > e.candidate_prompts) {
+    const auto slots =
+        static_cast<std::size_t>(count) * static_cast<std::size_t>(config_.max_instances);
+    const std::size_t cells =
+        static_cast<std::size_t>(e.mask_width) * static_cast<std::size_t>(e.mask_height);
+    e.candidate_logits.reset();
+    e.candidate_scores = device_alloc(slots * sizeof(float));
+    e.candidate_boxes = device_alloc(slots * 4U * sizeof(float));
+    e.candidate_queries = device_alloc(slots * sizeof(std::int32_t));
+    e.candidate_counts = device_alloc(static_cast<std::size_t>(count) * sizeof(std::int32_t));
+    e.candidate_logits = device_alloc(slots * cells * sizeof(float));
+    e.candidate_prompts = count;
+  }
+  const std::size_t floats = static_cast<std::size_t>(count) * e.prompt_floats();
+  if (count > e.prompt_count) {
+    e.prompts = device_alloc(floats * sizeof(float));
+    e.prompt_count = count;
+  }
+  if (floats > prompt_upload_floats_) {
+    if (prompt_upload_ != nullptr) {
+      cudaFreeHost(prompt_upload_);
+      prompt_upload_ = nullptr;
+      prompt_upload_floats_ = 0;
+    }
+    void* pinned = nullptr;
+    if (const cudaError_t status = cudaMallocHost(&pinned, floats * sizeof(float));
+        status != cudaSuccess) {
+      throw std::runtime_error(std::string("cudaMallocHost: ") + cudaGetErrorString(status));
+    }
+    prompt_upload_ = static_cast<float*>(pinned);
+    prompt_upload_floats_ = floats;
+  }
+}
+
 holoscan::expected<void, holoscan::Error> Sam3SegmentationOp::load_prompts(
     cudaStream_t stream, std::int64_t capture_ns) {
   poll_control();
@@ -610,47 +653,23 @@ holoscan::expected<void, holoscan::Error> Sam3SegmentationOp::load_prompts(
     return holoscan::make_unexpected(invalid(error.what()));
   }
   const auto count = static_cast<int>(prompts->size());
+  // A change is rare: wait for the work still using the buffers, then
+  // replace them.
+  if (const cudaError_t status = cudaStreamSynchronize(stream); status != cudaSuccess) {
+    return holoscan::make_unexpected(cuda_failure("cudaStreamSynchronize", status));
+  }
+  // Made in start() for the prompts known then; more prompts grow them here.
   try {
-    // A change is rare: wait for the work still using the buffers, then
-    // replace them.
-    if (const cudaError_t status = cudaStreamSynchronize(stream); status != cudaSuccess) {
-      return holoscan::make_unexpected(cuda_failure("cudaStreamSynchronize", status));
-    }
-    if (count > e.candidate_prompts) {
-      const auto slots =
-          static_cast<std::size_t>(count) * static_cast<std::size_t>(config_.max_instances);
-      const std::size_t cells =
-          static_cast<std::size_t>(e.mask_width) * static_cast<std::size_t>(e.mask_height);
-      e.candidate_logits.reset();
-      e.candidate_scores = device_alloc(slots * sizeof(float));
-      e.candidate_boxes = device_alloc(slots * 4U * sizeof(float));
-      e.candidate_queries = device_alloc(slots * sizeof(std::int32_t));
-      e.candidate_counts = device_alloc(static_cast<std::size_t>(count) * sizeof(std::int32_t));
-      e.candidate_logits = device_alloc(slots * cells * sizeof(float));
-      e.candidate_prompts = count;
-    }
-    if (count > e.prompt_count) {
-      e.prompts = device_alloc(host.size() * sizeof(float));
-    }
+    reserve_prompts(count);
   } catch (const std::runtime_error& error) {
     return holoscan::make_unexpected(failure(error.what()));
   }
   // Uploaded on the image's stream, before the decoder reads it, from pinned
   // memory that stays as it is until the next change, which waits for the
   // stream first (above).
-  if (host.size() > prompt_upload_floats_) {
-    if (prompt_upload_ != nullptr) {
-      cudaFreeHost(prompt_upload_);
-      prompt_upload_ = nullptr;
-      prompt_upload_floats_ = 0;
-    }
-    void* pinned = nullptr;
-    if (const cudaError_t status = cudaMallocHost(&pinned, host.size() * sizeof(float));
-        status != cudaSuccess) {
-      return holoscan::make_unexpected(cuda_failure("cudaMallocHost", status));
-    }
-    prompt_upload_ = static_cast<float*>(pinned);
-    prompt_upload_floats_ = host.size();
+  if (host.size() > prompt_upload_floats_ ||
+      host.size() > static_cast<std::size_t>(count) * e.prompt_floats()) {
+    return holoscan::make_unexpected(failure("the prompts' decoder inputs do not fit"));
   }
   std::copy(host.begin(), host.end(), prompt_upload_);
   if (const cudaError_t status =
@@ -659,7 +678,6 @@ holoscan::expected<void, holoscan::Error> Sam3SegmentationOp::load_prompts(
       status != cudaSuccess) {
     return holoscan::make_unexpected(cuda_failure("cudaMemcpyAsync", status));
   }
-  e.prompt_count = std::max(e.prompt_count, count);
   active_ = std::move(*prompts);
   if (config_.prompt_control) {
     config_.prompt_control->record_use(capture_ns, active_);

@@ -191,6 +191,10 @@ class Sam3SegmentationOp final : public holoscan::Operator<> {
   // are segmented with.
   [[nodiscard]] holoscan::expected<void, holoscan::Error> load_prompts(cudaStream_t stream,
                                                                        std::int64_t capture_ns);
+  // Makes the buffers for `count` prompts' decoder inputs and candidates, if
+  // smaller, while no GPU work uses them.
+  // @throws std::runtime_error if an allocation fails.
+  void reserve_prompts(int count);
   // Prompts newer than the active ones, from the control.
   void poll_control();
   void release() noexcept;
@@ -212,7 +216,8 @@ class Sam3SegmentationOp final : public holoscan::Operator<> {
   std::size_t staging_bytes_{};
   bool logged_staging_{};
   // Pinned host memory the prompts' decoder inputs are uploaded from,
-  // asynchronously on the image's stream; grown as needed.
+  // asynchronously on the image's stream; made in start() for the prompts
+  // known then, and grown when more come.
   float* prompt_upload_{};
   std::size_t prompt_upload_floats_{};
   // Whether a skipped image has been logged this run.
