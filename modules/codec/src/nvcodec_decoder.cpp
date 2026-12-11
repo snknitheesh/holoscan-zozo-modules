@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "backend.hpp"
 #include "nvcodec_api.hpp"
@@ -78,6 +79,9 @@ class NvcodecDecoder final : public DecoderBackend {
     }
     if (decoder_ != nullptr) {
       library.destroy_decoder(decoder_);
+    }
+    for (CUvideodecoder retired : retired_) {
+      library.destroy_decoder(retired);
     }
   }
 
@@ -155,7 +159,9 @@ class NvcodecDecoder final : public DecoderBackend {
       return 0;
     }
     if (decoder_ != nullptr) {
-      library.destroy_decoder(decoder_);
+      // The parser may still show pictures it decoded with the old decoder, after this returns:
+      // that decoder is kept until it has shown them all.
+      retire(decoder_);
       decoder_ = nullptr;
     }
     CUVIDDECODECREATEINFO info{};
@@ -199,7 +205,8 @@ class NvcodecDecoder final : public DecoderBackend {
       return 0;
     }
     // The access unit being parsed is this picture's, until the surface is decoded again.
-    surface_ids_[picture->CurrPicIdx] = parsing_;
+    pictures_[picture->CurrPicIdx] = Picture{
+        .unit = parsing_, .decoder = decoder_, .width = width_, .height = height_, .shown = false};
     if (const CUresult status = cuvid_library().decode_picture(decoder_, picture);
         status != CUDA_SUCCESS) {
       const char* name = nullptr;
@@ -215,8 +222,20 @@ class NvcodecDecoder final : public DecoderBackend {
       return 1;  // End of stream.
     }
     const auto& library = cuvid_library();
+    // The picture as decoded: by the current decoder, or by one a new sequence replaced.
+    const auto found = pictures_.find(shown->picture_index);
+    Picture picture{.unit = parsing_, .decoder = decoder_, .width = width_, .height = height_};
+    if (found != pictures_.end()) {
+      found->second.shown = true;
+      picture = found->second;
+    }
+    struct DropRetired {
+      NvcodecDecoder& self;
+      CUvideodecoder decoder;
+      ~DropRetired() { self.drop_if_done(decoder); }
+    } drop_retired{*this, picture.decoder};
     try {
-      if (const auto decoded = wait_for_decoding(shown->picture_index);
+      if (const auto decoded = wait_for_decoding(picture.decoder, shown->picture_index);
           decoded == cuvidDecodeStatus_Error || decoded == cuvidDecodeStatus_Error_Concealed) {
         ++damaged_;  // Shown all the same, as a player would: with errors, or concealed.
       }
@@ -232,8 +251,8 @@ class NvcodecDecoder final : public DecoderBackend {
     processing.output_stream = reinterpret_cast<CUstream>(stream_);
     unsigned long long pointer = 0;  // NOLINT(runtime/int)
     unsigned int pitch = 0;
-    if (const CUresult status =
-            library.map_video_frame(decoder_, shown->picture_index, &pointer, &pitch, &processing);
+    if (const CUresult status = library.map_video_frame(picture.decoder, shown->picture_index,
+                                                        &pointer, &pitch, &processing);
         status != CUDA_SUCCESS) {
       const char* name = nullptr;
       cuGetErrorName(status, &name);
@@ -245,14 +264,13 @@ class NvcodecDecoder final : public DecoderBackend {
     const Nv12Frame frame{
         .luma = luma,
         .luma_pitch = pitch,
-        .chroma = luma + static_cast<std::size_t>(pitch) * ((height_ + 1) & ~1),
+        .chroma = luma + static_cast<std::size_t>(pitch) * ((picture.height + 1) & ~1),
         .chroma_pitch = pitch,
-        .width = width_,
-        .height = height_,
+        .width = picture.width,
+        .height = picture.height,
     };
-    const auto id = surface_ids_.find(shown->picture_index);
     try {
-      (*sink_)(frame, id != surface_ids_.end() ? id->second : parsing_);
+      (*sink_)(frame, picture.unit);
     } catch (...) {
       sink_error_ = std::current_exception();
     }
@@ -265,14 +283,14 @@ class NvcodecDecoder final : public DecoderBackend {
     } catch (...) {
       if (!sink_error_) sink_error_ = std::current_exception();
     }
-    library.unmap_video_frame(decoder_, pointer);
+    library.unmap_video_frame(picture.decoder, pointer);
     return error_.empty() && !sink_error_ ? 1 : 0;
   }
 
   // Waits until NVDEC has decoded surface `picture`, which mapping it would wait for without a
   // deadline, and returns how the decoding went. Where the driver cannot tell, mapping waits,
   // and this returns cuvidDecodeStatus_Invalid.
-  [[nodiscard]] cuvidDecodeStatus wait_for_decoding(int picture) const {
+  [[nodiscard]] static cuvidDecodeStatus wait_for_decoding(CUvideodecoder decoder, int picture) {
     const auto get_status = cuvid_library().get_decode_status;
     if (get_status == nullptr) {
       return cuvidDecodeStatus_Invalid;
@@ -280,7 +298,7 @@ class NvcodecDecoder final : public DecoderBackend {
     CUVIDGETDECODESTATUS status{};
     const auto decoded = [&] {
       status = {};
-      if (get_status(decoder_, picture, &status) != CUDA_SUCCESS) {
+      if (get_status(decoder, picture, &status) != CUDA_SUCCESS) {
         status.decodeStatus = cuvidDecodeStatus_Invalid;
         return true;
       }
@@ -290,6 +308,25 @@ class NvcodecDecoder final : public DecoderBackend {
       throw_timeout("NVDEC decoding a frame", kEngineTimeout);
     }
     return status.decodeStatus;
+  }
+
+  // Keeps `decoder` while the parser has pictures it decoded still to show; destroys it otherwise.
+  void retire(CUvideodecoder decoder) {
+    retired_.push_back(decoder);
+    drop_if_done(decoder);
+  }
+
+  // Destroys `decoder` if it was retired and has shown every picture it decoded.
+  void drop_if_done(CUvideodecoder decoder) {
+    const auto retired = std::find(retired_.begin(), retired_.end(), decoder);
+    if (retired == retired_.end() ||
+        std::any_of(pictures_.begin(), pictures_.end(), [&](const auto& entry) {
+          return entry.second.decoder == decoder && !entry.second.shown;
+        })) {
+      return;
+    }
+    retired_.erase(retired);
+    cuvid_library().destroy_decoder(decoder);
   }
 
   static int CUDAAPI on_sequence(void* self, CUVIDEOFORMAT* format) {
@@ -314,9 +351,20 @@ class NvcodecDecoder final : public DecoderBackend {
   unsigned surfaces_{};
   // Frames NVDEC reported decoding errors in.
   std::uint64_t damaged_{};
-  // The id of the access unit being parsed, and of the one each decode surface was decoded from.
+  // A decoded picture: the access unit it came from, the decoder that decoded it and its size,
+  // and whether it was shown.
+  struct Picture {
+    std::uint64_t unit{};
+    CUvideodecoder decoder{};
+    int width{};
+    int height{};
+    bool shown{};
+  };
+  // The id of the access unit being parsed, and the picture on each decode surface.
   std::uint64_t parsing_{};
-  std::map<int, std::uint64_t> surface_ids_;
+  std::map<int, Picture> pictures_;
+  // Decoders a new sequence replaced, kept until they have shown the pictures they decoded.
+  std::vector<CUvideodecoder> retired_;
   // Set while a packet is parsed, for the callbacks.
   cudaStream_t stream_{};
   const FrameSink* sink_{};

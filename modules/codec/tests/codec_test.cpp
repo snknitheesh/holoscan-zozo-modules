@@ -437,12 +437,48 @@ void check_more_surfaces(Codec codec, Backend backend) {
   keep(decoder.flush(stream.stream));
   VERIFY_MSG(frames.size() == kFirst + test::kReorderedFrames,
              std::to_string(frames.size()) + " frames decoded");
-  for (std::size_t i = kFirst; i < frames.size(); ++i) {
-    const auto index = static_cast<std::uint32_t>(i - kFirst);
-    VERIFY_MSG(frames[i].pts == static_cast<std::int64_t>(index),
+  // The first stream's last frames are shown after the decoder is made again: they too must be
+  // whole.
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    const auto index = static_cast<std::uint32_t>(i < kFirst ? i : i - kFirst);
+    const std::int64_t pts = i < kFirst ? -100 + static_cast<std::int64_t>(i) : index;
+    VERIFY_MSG(frames[i].pts == pts,
                "frame " + std::to_string(i) + " pts " + std::to_string(frames[i].pts));
     const double own = frame_psnr(frames[i], index);
     VERIFY_MSG(own > 34.0, "frame " + std::to_string(i) + ": PSNR " + std::to_string(own));
+  }
+}
+
+// A stream that needs a new decoder (another size) right after one with B-frames, with no flush
+// between: the frames the first stream still held for display come out all the same, in order.
+void check_new_decoder_after_reordering(Codec codec, Backend backend) {
+  constexpr std::uint32_t kNext = 4;
+  EncoderSettings settings = settings_for(codec, backend);
+  settings.rate_control = RateControl::kConstQp;
+  settings.qp = 22;
+  VideoEncoder encoder(settings);
+  const auto next = encode_video(encoder, 640, 480, kNext, 0, 1000);
+  Stream stream;
+  VideoDecoder decoder(codec, backend, false);
+  std::vector<DecodedFrame> frames;
+  const auto keep = [&](std::vector<DecodedFrame> decoded) {
+    frames.insert(frames.end(), decoded.begin(), decoded.end());
+  };
+  for (const test::ReorderedUnit& unit : test::load_reordered_stream(codec)) {
+    keep(decoder.decode(unit.data, unit.display_index, stream.stream));
+  }
+  for (const EncodedFrame& unit : next) keep(decoder.decode(unit.data, unit.pts, stream.stream));
+  keep(decoder.flush(stream.stream));
+  VERIFY_MSG(frames.size() == test::kReorderedFrames + kNext,
+             std::to_string(frames.size()) + " frames decoded");
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    const auto expected = i < test::kReorderedFrames
+                              ? static_cast<std::int64_t>(i)
+                              : 1000 + static_cast<std::int64_t>(i - test::kReorderedFrames);
+    VERIFY_MSG(frames[i].pts == expected,
+               "frame " + std::to_string(i) + " pts " + std::to_string(frames[i].pts));
+    VERIFY(frames[i].image.width ==
+           (i < test::kReorderedFrames ? static_cast<int>(test::kReorderedWidth) : 640));
   }
 }
 
@@ -553,6 +589,8 @@ int main() {
       cases.push_back({name + ": a damaged access unit", [=] { check_damaged(codec, backend); }});
       cases.push_back({name + ": a stream needing more decode surfaces",
                        [=] { check_more_surfaces(codec, backend); }});
+      cases.push_back({name + ": a new decoder after a stream with B-frames",
+                       [=] { check_new_decoder_after_reordering(codec, backend); }});
       cases.push_back({name + ": frames to a sink, end of stream",
                        [=] { check_sink_and_end_stream(codec, backend); }});
     }
