@@ -304,6 +304,9 @@ using SignalDomain = holoscan::expected<holoscan::ManagedShutdownSignals, holosc
 // The exit status that tells CTest a test was skipped.
 constexpr int kSkipped = 77;
 
+// How long a run that timed out may take to stop before the process exits without it.
+constexpr std::chrono::seconds kStopGrace{10};
+
 // In CI (HOLOSCAN_CI_PLATFORM set), the backend the lane must run: nvcodec on x86_64 and on
 // Jetson Thor (compute capability 10 or later), v4l2 on Jetson Orin. Empty elsewhere.
 std::optional<std::string> ci_backend() {
@@ -486,6 +489,14 @@ int execute(const Options& opts, SignalDomain& signals) {
   if (timed_out) {
     std::cerr << kAppName << ": timed out: no frame for " << opts.timeout_seconds << " s\n";
     session.request_stop();
+    // The codec's waits end when the run stops; anything still blocked after this (a driver call
+    // without a deadline) would hang the process, so it exits instead.
+    if (!session.wait_for(kStopGrace)) {
+      std::cout << kAppName << ": verdict=FAIL: the run did not stop within "
+                << std::chrono::duration_cast<std::chrono::seconds>(kStopGrace).count()
+                << " s of the timeout; a video engine may be hung" << std::endl;
+      std::_Exit(1);
+    }
   }
   session.wait();
   const holoscan::RunTermination termination = session.termination();

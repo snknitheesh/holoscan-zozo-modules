@@ -211,7 +211,14 @@ int main() try {
   while (session.is_running() && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(5ms);
   }
-  if (session.is_running()) session.request_stop();
+  if (session.is_running()) {
+    session.request_stop();
+    // A run that does not stop (a driver call without a deadline) would hang the test: exit.
+    if (!session.wait_for(std::chrono::seconds{10})) {
+      std::cout << "codec_consumer: FAIL, the run did not stop within 10 s" << std::endl;
+      std::_Exit(1);
+    }
+  }
   session.wait();
   if (!session.diagnostics().empty()) {
     std::cerr << holoscan::format_diagnostics(session.diagnostics(), plan.graph()) << '\n';
