@@ -89,6 +89,7 @@ CuvidLibrary load_cuvid() {
   if (!bound) {
     library.error = std::string(kCuvidLibrary) + " lacks the NVDEC entry points";
   }
+  (void)bind(handle, "cuvidGetDecodeStatus", library.get_decode_status);
   return library;
 }
 

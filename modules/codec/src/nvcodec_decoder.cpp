@@ -3,7 +3,8 @@
 //
 // The nvcodec decoder: NVDEC through the Video Codec SDK's parser and decoder. Each frame is
 // mapped in device memory, handed to the sink, and unmapped once the sink's work on the stream is
-// done. The parser shows each frame as soon as it is decoded (no display delay).
+// done. The parser shows each frame as soon as it is decoded (no display delay). The waits for
+// NVDEC and for the stream poll, with a deadline, and stop when the caller asks (wait.hpp).
 //
 // Each frame is tagged with the id of the access unit it was decoded from by its decode surface:
 // the parser decodes an access unit's picture while that access unit is parsed, and shows the
@@ -24,6 +25,7 @@
 
 #include "backend.hpp"
 #include "nvcodec_api.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec::detail {
 namespace {
@@ -108,7 +110,8 @@ class NvcodecDecoder final : public DecoderBackend {
     const CUresult status = cuvid_library().parse_video_data(parser_, &packet);
     sink_ = nullptr;
     if (sink_error_) {
-      // The sink's own exception, unchanged, so that its caller can tell what failed.
+      // The sink's own exception, or a wait's, unchanged, so that the caller can tell what
+      // failed.
       std::rethrow_exception(std::exchange(sink_error_, nullptr));
     }
     if (!error_.empty()) {
@@ -208,6 +211,12 @@ class NvcodecDecoder final : public DecoderBackend {
       return 1;  // End of stream.
     }
     const auto& library = cuvid_library();
+    try {
+      wait_for_decoding(shown->picture_index);
+    } catch (...) {
+      sink_error_ = std::current_exception();
+      return 0;
+    }
     CUVIDPROCPARAMS processing{};
     processing.progressive_frame = shown->progressive_frame;
     processing.second_field = shown->repeat_first_field + 1;
@@ -241,12 +250,30 @@ class NvcodecDecoder final : public DecoderBackend {
       sink_error_ = std::current_exception();
     }
     // The frame is unmapped next, so whatever the sink queued on the stream must finish first.
-    if (const cudaError_t synced = cudaStreamSynchronize(stream_);
-        synced != cudaSuccess && error_.empty()) {
-      error_ = std::string("cudaStreamSynchronize: ") + cudaGetErrorString(synced);
+    try {
+      sync_stream(stream_, "nvcodec decoder: the sink's work on a frame");
+    } catch (...) {
+      if (!sink_error_) sink_error_ = std::current_exception();
     }
     library.unmap_video_frame(decoder_, pointer);
     return error_.empty() && !sink_error_ ? 1 : 0;
+  }
+
+  // Waits until NVDEC has decoded surface `picture`, which mapping it would wait for without a
+  // deadline. Where the driver cannot tell, mapping waits.
+  void wait_for_decoding(int picture) const {
+    const auto get_status = cuvid_library().get_decode_status;
+    if (get_status == nullptr) {
+      return;
+    }
+    const auto decoded = [&] {
+      CUVIDGETDECODESTATUS status{};
+      return get_status(decoder_, picture, &status) != CUDA_SUCCESS ||
+             status.decodeStatus != cuvidDecodeStatus_InProgress;
+    };
+    if (!poll_until(decoded, kEngineTimeout, "NVDEC decoding a frame", kSpinTime)) {
+      throw_timeout("NVDEC decoding a frame", kEngineTimeout);
+    }
   }
 
   static int CUDAAPI on_sequence(void* self, CUVIDEOFORMAT* format) {
@@ -274,7 +301,7 @@ class NvcodecDecoder final : public DecoderBackend {
   cudaStream_t stream_{};
   const FrameSink* sink_{};
   std::string error_;
-  // What the sink threw, rethrown once the parser returns.
+  // What the sink or a wait threw, rethrown once the parser returns.
   std::exception_ptr sink_error_;
 };
 

@@ -4,10 +4,14 @@
 // The nvcodec encoder: NVENC through the Video Codec SDK, reading NV12 straight from CUDA device
 // memory. One frame in, one access unit out: synchronous, no B-frames, IDRs placed by the caller.
 // NVENC reads the frame after the work queued on the caller's CUDA stream (nvEncSetIOCudaStreams),
-// so the CPU waits only once per frame, in nvEncLockBitstream.
+// so the CPU waits only once per frame, for the access unit. nvEncLockBitstream waits for it
+// without a deadline, and its non-blocking form can return before the frame is encoded, so it runs
+// on a thread of the encoder's own while the caller waits with a deadline and its stop check
+// (BlockingCaller, wait.hpp).
 
 #include <cuda.h>
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -18,6 +22,7 @@
 
 #include "backend.hpp"
 #include "nvcodec_api.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec::detail {
 namespace {
@@ -87,6 +92,8 @@ class Session {
   }
 
   [[nodiscard]] void* get() const noexcept { return encoder_; }
+  // Leaves the session open: for one NVENC is stuck in.
+  void abandon() noexcept { encoder_ = nullptr; }
 
   [[nodiscard]] bool supports(const GUID& codec) const {
     const auto& api = nvenc_library().api;
@@ -249,6 +256,11 @@ class NvcodecEncoder final : public EncoderBackend {
   }
 
   ~NvcodecEncoder() override {
+    if (!locker_.settle(std::chrono::milliseconds{100})) {
+      // NVENC is stuck in this session: freeing it could hang too, or free what it uses.
+      session_.abandon();
+      return;
+    }
     const auto& api = nvenc_library().api;
     void* encoder = session_.get();
     if (registered_ != nullptr) {
@@ -280,8 +292,11 @@ class NvcodecEncoder final : public EncoderBackend {
     struct Unmap {
       void* encoder;
       NV_ENC_INPUT_PTR mapped;
-      ~Unmap() { nvenc_library().api.nvEncUnmapInputResource(encoder, mapped); }
-    } unmap{encoder, map.mappedResource};
+      const BlockingCaller& locker;
+      ~Unmap() {
+        if (!locker.busy()) nvenc_library().api.nvEncUnmapInputResource(encoder, mapped);
+      }
+    } unmap{encoder, map.mappedResource, locker_};
 
     NV_ENC_PIC_PARAMS picture{};
     picture.version = NV_ENC_PIC_PARAMS_VER;
@@ -298,10 +313,21 @@ class NvcodecEncoder final : public EncoderBackend {
     }
     check(api.nvEncEncodePicture(encoder, &picture), "nvEncEncodePicture", encoder);
 
-    NV_ENC_LOCK_BITSTREAM lock{};
-    lock.version = NV_ENC_LOCK_BITSTREAM_VER;
-    lock.outputBitstream = bitstream_;
-    check(api.nvEncLockBitstream(encoder, &lock), "nvEncLockBitstream", encoder);
+    // Owned by the call, which may outlive this frame's wait.
+    struct Locked {
+      NV_ENC_LOCK_BITSTREAM lock{};
+      NVENCSTATUS status{NV_ENC_SUCCESS};
+    };
+    auto locked = std::make_shared<Locked>();
+    locked->lock.version = NV_ENC_LOCK_BITSTREAM_VER;
+    locked->lock.outputBitstream = bitstream_;
+    locker_.run(
+        [locked, encoder] {
+          locked->status = nvenc_library().api.nvEncLockBitstream(encoder, &locked->lock);
+        },
+        kEngineTimeout, "NVENC encoding a frame");
+    check(locked->status, "nvEncLockBitstream", encoder);
+    const NV_ENC_LOCK_BITSTREAM& lock = locked->lock;
     const auto* bytes = static_cast<const std::uint8_t*>(lock.bitstreamBufferPtr);
     std::vector<std::uint8_t> access_unit(bytes, bytes + lock.bitstreamSizeInBytes);
     check(api.nvEncUnlockBitstream(encoder, bitstream_), "nvEncUnlockBitstream", encoder);
@@ -325,7 +351,7 @@ class NvcodecEncoder final : public EncoderBackend {
       }
       io_streams_ = false;
     }
-    check_cuda(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
+    sync_stream(stream, "nvcodec encoder: the work that writes the frame");
   }
 
   // Registers the frame's memory with NVENC, once per buffer.
@@ -369,6 +395,8 @@ class NvcodecEncoder final : public EncoderBackend {
   bool io_streams_{true};
   bool io_stream_set_{};
   CUstream io_stream_{};
+  // Runs nvEncLockBitstream. Last, so destroyed first: a call still running keeps its thread.
+  BlockingCaller locker_;
 };
 
 }  // namespace

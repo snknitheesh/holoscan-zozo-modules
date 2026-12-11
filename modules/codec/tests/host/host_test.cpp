@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // The SDK-free parts: the Annex-B reader on hand-made H.264 and H.265 streams, the settings'
-// names and validation, and the test video and PSNR.
+// names and validation, the test video and PSNR, and how the backends wait for the hardware.
 
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
+#include <mutex>
 #include <initializer_list>
 #include <span>
 #include <stdexcept>
@@ -17,6 +21,7 @@
 #include <holoscan/codec/test_video.hpp>
 
 #include "test_support.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec {
 namespace {
@@ -237,6 +242,56 @@ void check_test_video() {
   VERIFY(test::throws<std::invalid_argument>([&] { (void)psnr(a, b, 321, 240, 3); }));
 }
 
+// poll_until: true once ready, false at the deadline, WaitCancelled when the stop check asks.
+void check_poll_until() {
+  using std::chrono_literals::operator""ms;
+  int polls = 0;
+  VERIFY(detail::poll_until([&] { return ++polls == 3; }, 1000ms, "polling"));
+  VERIFY(!detail::poll_until([] { return false; }, 5ms, "polling"));
+  const StopCheck stop = [] { return true; };
+  const detail::StopScope scope(stop);
+  VERIFY(test::throws<WaitCancelled>(
+      [] { (void)detail::poll_until([] { return false; }, 1000ms, "polling"); }));
+  VERIFY(detail::poll_until([] { return true; }, 1000ms, "polling"));  // Ready: no check.
+}
+
+// BlockingCaller: a call's result and exception come back; one that blocks past the deadline is a
+// DeviceTimeout, and the caller stays busy until it returns.
+void check_blocking_caller() {
+  using std::chrono_literals::operator""ms;
+  detail::BlockingCaller caller;
+  int value = 0;
+  caller.run([&] { value = 7; }, 1000ms, "a call");
+  VERIFY(value == 7 && !caller.busy());
+  VERIFY(test::throws<std::invalid_argument>(
+      [&] { caller.run([] { throw std::invalid_argument("bad"); }, 1000ms, "a call"); }));
+
+  std::mutex mutex;
+  std::condition_variable released;
+  bool release = false;
+  const auto blocked = [&] {
+    std::unique_lock lock(mutex);
+    released.wait(lock, [&] { return release; });
+  };
+  VERIFY(test::throws<DeviceTimeout>([&] { caller.run(blocked, 20ms, "a stuck call"); }));
+  VERIFY(caller.busy() && !caller.settle(5ms));
+  VERIFY(test::throws<std::logic_error>([&] { caller.run([] {}, 20ms, "a second call"); }));
+  {
+    const std::scoped_lock lock(mutex);
+    release = true;
+  }
+  released.notify_all();
+  VERIFY(caller.settle(1000ms));
+  caller.run([&] { value = 8; }, 1000ms, "a call after");
+  VERIFY(value == 8);
+
+  const StopCheck stop = [] { return true; };
+  const detail::StopScope scope(stop);
+  VERIFY(test::throws<WaitCancelled>(
+      [&] { caller.run([] { std::this_thread::sleep_for(50ms); }, 1000ms, "a call"); }));
+  VERIFY(caller.settle(1000ms));
+}
+
 }  // namespace
 }  // namespace holoscan::codec
 
@@ -249,5 +304,7 @@ int main() {
       {"degenerate streams", check_degenerate_streams},
       {"settings", check_settings},
       {"test video and PSNR", check_test_video},
+      {"polling with a deadline", check_poll_until},
+      {"blocking calls with a deadline", check_blocking_caller},
   });
 }

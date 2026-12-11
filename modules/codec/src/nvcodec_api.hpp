@@ -39,6 +39,8 @@ struct CuvidLibrary {
   tcuvidCreateVideoParser* create_video_parser{};
   tcuvidParseVideoData* parse_video_data{};
   tcuvidDestroyVideoParser* destroy_video_parser{};
+  // Optional: null where the driver lacks it.
+  tcuvidGetDecodeStatus* get_decode_status{};
   std::string error;
 };
 [[nodiscard]] const CuvidLibrary& cuvid_library();
