@@ -72,6 +72,9 @@ class NvcodecDecoder final : public DecoderBackend {
   }
 
   ~NvcodecDecoder() override {
+    if (stuck_) {
+      return;  // The GPU may still read a mapped surface: nothing of NVDEC's is released.
+    }
     const auto& library = cuvid_library();
     const ContextScope scope(context_);
     if (parser_ != nullptr) {
@@ -293,6 +296,11 @@ class NvcodecDecoder final : public DecoderBackend {
       // destroyed while it runs. Only its deadline ends it early.
       const StopScope work_finishes(StopCheck{});
       sync_stream(stream_, "nvcodec decoder: the sink's work on a frame");
+    } catch (const DeviceTimeout&) {
+      // The work may still read the surface: it stays mapped, and the session is never freed.
+      stuck_ = true;
+      if (!sink_error_) sink_error_ = std::current_exception();
+      return 0;
     } catch (...) {
       if (!sink_error_) sink_error_ = std::current_exception();
     }
@@ -395,6 +403,8 @@ class NvcodecDecoder final : public DecoderBackend {
   std::string error_;
   // What the sink or a wait threw, rethrown once the parser returns.
   std::exception_ptr sink_error_;
+  // Whether the GPU may still read a mapped surface, after a wait for it timed out.
+  bool stuck_{};
 };
 
 }  // namespace

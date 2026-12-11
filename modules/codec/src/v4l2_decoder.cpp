@@ -291,7 +291,7 @@ class V4l2Decoder final : public DecoderBackend {
 
   // Waits, at most kEngineTimeout, for the VIC to finish the work queued on vpi_stream_. Not
   // stoppable: the VIC writes into output_ and reads the frame buffers, which must not be released
-  // while it runs. One that does not finish leaves vic_stuck_ set, and its memory is then never
+  // while it runs. One that does not finish leaves stuck_ set, and its memory is then never
   // released.
   // @throws DeviceTimeout, or std::runtime_error from VPI.
   void wait_for_vic(const char* what) {
@@ -304,7 +304,7 @@ class V4l2Decoder final : public DecoderBackend {
     };
     const StopScope vic_finishes(StopCheck{});
     if (!poll_until(done, kEngineTimeout, what, kSpinTime)) {
-      vic_stuck_ = true;
+      stuck_ = true;
       throw_timeout(what, kEngineTimeout);
     }
     check_vpi(status, what);
@@ -316,14 +316,14 @@ class V4l2Decoder final : public DecoderBackend {
   void release() noexcept {
     device_.stream_off(kCoded);
     device_.release_buffers(kCoded, coded_buffers_);
-    if (vpi_stream_ != nullptr && vic_done_ != nullptr && !vic_stuck_) {
+    if (vpi_stream_ != nullptr && vic_done_ != nullptr && !stuck_) {
       try {
         wait_for_vic("v4l2 decoder: the VIC's last conversion");
       } catch (...) {
-        vic_stuck_ = true;
+        stuck_ = true;
       }
     }
-    if (vic_stuck_) {
+    if (stuck_) {
       return;
     }
     stop_frames();
@@ -366,7 +366,7 @@ class V4l2Decoder final : public DecoderBackend {
       const V4l2Decoder& decoder;
       VPIImage image;
       ~Destroy() {
-        if (!decoder.vic_stuck_) vpi().image_destroy(image);  // Else the VIC may still read it.
+        if (!decoder.stuck_) vpi().image_destroy(image);  // Else the VIC may still read it.
       }
     } destroy{*this, input};
     std::int32_t width = 0;
@@ -391,7 +391,12 @@ class V4l2Decoder final : public DecoderBackend {
     // The next frame is converted into the same memory. Not stoppable, as the sink's work reads
     // it: only its deadline ends the wait early.
     const StopScope work_finishes(StopCheck{});
-    sync_stream(stream, "v4l2 decoder: the sink's work on a frame");
+    try {
+      sync_stream(stream, "v4l2 decoder: the sink's work on a frame");
+    } catch (const DeviceTimeout&) {
+      stuck_ = true;  // The work may still read the output: it is never released.
+      throw;
+    }
   }
 
   // The pitch-linear NV12 image VIC writes into, (re)made for a new size or format.
@@ -445,9 +450,11 @@ class V4l2Decoder final : public DecoderBackend {
   std::vector<V4l2Buffer> frame_buffers_;
   std::uint32_t frame_planes_{2};
   VPIStream vpi_stream_{};
-  // Signalled when the VIC has done the work queued on vpi_stream_; whether it ever did not.
+  // Signalled when the VIC has done the work queued on vpi_stream_.
   VPIEvent vic_done_{};
-  bool vic_stuck_{};
+  // Whether the VIC or the GPU may still use the frame buffers or the output, after a wait for
+  // them timed out.
+  bool stuck_{};
   VPIImage output_image_{};
   std::uint8_t* output_{};
   std::size_t output_pitch_{};

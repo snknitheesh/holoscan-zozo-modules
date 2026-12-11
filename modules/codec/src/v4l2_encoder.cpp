@@ -126,6 +126,9 @@ class V4l2Encoder final : public EncoderBackend {
 
   ~V4l2Encoder() override { release(); }
 
+  // A copy of the caller's frame may still run: the frame must stay allocated too.
+  [[nodiscard]] bool stuck() const noexcept override { return stuck_; }
+
   std::vector<std::uint8_t> encode(const Nv12Frame& frame, bool /*keyframe*/,
                                    cudaStream_t stream) override {
     // Keyframes: the device's IDR interval is the GOP and every stream starts at frame 0, so it
@@ -167,7 +170,12 @@ class V4l2Encoder final : public EncoderBackend {
       // Not stoppable: the copy writes into the device's buffers, which must not be released
       // while it runs. Only its deadline ends it early.
       const StopScope copy_finishes(StopCheck{});
-      sync_stream(stream, "v4l2 encoder: copying the frame");
+      try {
+        sync_stream(stream, "v4l2 encoder: copying the frame");
+      } catch (const DeviceTimeout&) {
+        stuck_ = true;  // The copy may still write the buffer: the buffers are never released.
+        throw;
+      }
     }
     end_sync.reset();
     device_.queue(
@@ -193,6 +201,9 @@ class V4l2Encoder final : public EncoderBackend {
   // Unpins and releases the buffers, and stops the device; for the destructor, and a constructor
   // that fails part way.
   void release() noexcept {
+    if (stuck_) {
+      return;  // A copy may still write into the device's buffers.
+    }
     for (void* pointer : pinned_) {
       cudaHostUnregister(pointer);
     }
@@ -294,6 +305,8 @@ class V4l2Encoder final : public EncoderBackend {
   std::vector<V4l2Buffer> coded_buffers_;
   std::vector<void*> pinned_;
   bool streaming_{};
+  // Whether a copy into the device's buffers may still run, after its wait timed out.
+  bool stuck_{};
   double frame_rate_;
   std::uint64_t frames_{};
 };
