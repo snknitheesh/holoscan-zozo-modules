@@ -34,6 +34,8 @@ namespace {
 using std::chrono_literals::operator""ns;
 
 constexpr DLDataType kUInt8{kDLUInt, 8U, 1U};
+// A rendered half at least this close to a source frame shows it unchanged (dB).
+constexpr double kExactHalf = 60.0;
 // Text runs: the two labels and the statistics line, each at most kTextBytes long.
 constexpr std::int64_t kTextRuns = 3;
 constexpr std::int64_t kTextBytes = 96;
@@ -257,6 +259,8 @@ holoscan::Contract RenderCheckOp::contract() const {
   return result;
 }
 
+void RenderCheckOp::start() { last_decoded_ = 0; }
+
 void RenderCheckOp::stop() {
   if (config_.image_file.empty() || host_.empty()) {
     return;
@@ -284,29 +288,47 @@ holoscan::expected<void, holoscan::Error> RenderCheckOp::compute(
   if (auto copied = to_host(*image.data, host_); !copied) {
     return copied;
   }
-  // The decoded frame is the latest reported or one just before it; the original is the one
-  // HoloViz paired with it, or one shortly before or after.
-  const auto latest = static_cast<std::int64_t>(report.latest.load());
-  double best_original = 0.0;
-  double best_decoded = 0.0;
-  for (std::int64_t candidate = std::max<std::int64_t>(0, latest - 8); candidate <= latest + 6;
-       ++candidate) {
-    const auto source = holoscan::codec::render_test_frame(config_.width, config_.height,
-                                                           static_cast<std::uint32_t>(candidate));
-    best_original =
-        std::max(best_original, half_psnr(host_, config_.width, config_.height, 0, source));
-    best_decoded = std::max(best_decoded,
-                            half_psnr(host_, config_.width, config_.height, config_.width, source));
+  // The decoded half: HoloViz renders decoded frames in order, and none the source has not sent
+  // yet, so it is one from the last one found to the newest the source may have sent. The search
+  // does not depend on when this operator runs.
+  const auto source_frame = [this](std::int64_t index) {
+    return holoscan::codec::render_test_frame(config_.width, config_.height,
+                                              static_cast<std::uint32_t>(index));
+  };
+  const std::int64_t newest = static_cast<std::int64_t>(report.frames.load()) + config_.in_flight;
+  std::int64_t decoded_index = -1;
+  double decoded_quality = 0.0;
+  for (std::int64_t candidate = last_decoded_; candidate <= newest; ++candidate) {
+    const double quality =
+        half_psnr(host_, config_.width, config_.height, config_.width, source_frame(candidate));
+    if (quality > decoded_quality) {
+      decoded_quality = quality;
+      decoded_index = candidate;
+    }
   }
-  // The original half is the source frame, unchanged; the decoded half as good as the stream.
-  // HoloViz may pair a decoded frame with an original from outside the window searched (at the
-  // start, before the first original, and at the end), so main() asks most frames to match.
-  const bool matched = best_original >= 40.0 && best_decoded >= config_.min_psnr;
+  // The original half: the newest original no newer than the decoded frame, which the source sent
+  // at most `in_flight` frames before it, unchanged.
+  double original_quality = 0.0;
+  std::int64_t original_index = -1;
+  for (std::int64_t candidate = std::max<std::int64_t>(0, decoded_index - config_.in_flight);
+       decoded_index >= 0 && candidate <= decoded_index; ++candidate) {
+    const double quality = half_psnr(host_, config_.width, config_.height, 0, source_frame(candidate));
+    if (quality > original_quality) {
+      original_quality = quality;
+      original_index = candidate;
+    }
+  }
+  // The decoded half reaches the stream's quality but is not the original drawn twice.
+  const bool matched = decoded_index >= 0 && decoded_quality >= config_.min_psnr &&
+                       original_quality >= kExactHalf && decoded_quality < kExactHalf;
+  if (decoded_index >= 0) {
+    last_decoded_ = decoded_index;
+  }
   if (!matched) {
-    HOLOSCAN_LOG_INFO(
-        "RenderCheckOp: a rendered frame: original half {:.1f} dB, decoded half "
-        "{:.1f} dB",
-        best_original, best_decoded);
+    HOLOSCAN_LOG_ERROR(
+        "RenderCheckOp: a rendered frame: decoded half frame {} at {:.1f} dB, original half "
+        "frame {} at {:.1f} dB",
+        decoded_index, decoded_quality, original_index, original_quality);
   }
   const std::scoped_lock lock(report.mutex);
   ++report.rendered;

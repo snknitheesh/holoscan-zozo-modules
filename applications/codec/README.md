@@ -54,8 +54,8 @@ In a container, `NVIDIA_DRIVER_CAPABILITIES` must include `video` (the repositor
 | `--compile-only true\|false` | `false` | Build and check the graph, print `plan=OK workers=N`, and exit |
 
 A finite run (`--count`) is lossless and checks every frame in order, and passes only when all of
-them came, every check held, and offscreen, when at least 80 % of the rendered frames show both
-halves right; it prints a summary and a verdict:
+them came, every check held, and offscreen, when every rendered frame shows both halves right;
+it prints a summary and a verdict:
 
 ```text
 codec_demo: codec=h265 backend=v4l2 frames=60/60 keyframes=2 psnr_db: mean=38.23 min=37.14 bitrate_mbps=1.93

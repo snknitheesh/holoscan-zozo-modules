@@ -102,19 +102,23 @@ struct RenderCheckConfig {
   int height{};
   // The decoded half must reach this PSNR, in dB, against a frame the source sent.
   double min_psnr{};
+  // The most frames the source sends ahead of the report.
+  std::uint32_t in_flight{};
   // When set, the last rendered frame is written here as a binary PPM.
   std::filesystem::path image_file;
 };
 
 // Takes the frames HoloViz renders into device memory: the original on the left, the decoded image
-// on the right. Each half must match one of the frames the source sent around the latest one
-// reported (HoloViz shows the newest original, which runs a few frames ahead of the decoded one).
+// on the right. The decoded half must be a frame the source sent, at the stream's quality and not
+// unchanged; the original half must be that frame or one up to `in_flight` before it, unchanged
+// (HoloViz shows the newest original no newer than the decoded frame).
 class RenderCheckOp final : public holoscan::Operator<> {
  public:
   explicit RenderCheckOp(RenderCheckConfig config);
 
   void setup(holoscan::OperatorSpec& spec) override;
   [[nodiscard]] holoscan::Contract contract() const override;
+  void start() override;
   void stop() override;
   [[nodiscard]] holoscan::expected<void, holoscan::Error> compute(
       holoscan::ExecutionContext& context) override;
@@ -125,6 +129,8 @@ class RenderCheckOp final : public holoscan::Operator<> {
  private:
   RenderCheckConfig config_;
   std::vector<std::uint8_t> host_;
+  // The frame in the decoded half of the last render.
+  std::int64_t last_decoded_{};
 };
 
 }  // namespace codec_app

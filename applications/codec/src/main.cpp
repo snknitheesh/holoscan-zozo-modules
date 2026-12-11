@@ -417,6 +417,7 @@ int execute(const Options& opts, SignalDomain& signals) {
                                                  .width = opts.width,
                                                  .height = opts.height,
                                                  .min_psnr = std::max(opts.min_psnr - 3.0, 20.0),
+                                                 .in_flight = in_flight,
                                                  .image_file = opts.render_file});
       graph.add_flow(visualizer->output(), checker->rendered, newest());
     }
@@ -492,10 +493,10 @@ int execute(const Options& opts, SignalDomain& signals) {
     std::cerr << kAppName << ": " << failure << '\n';
   }
   const bool stopped = !timed_out && termination == holoscan::RunTermination::kStopped;
-  // Nearly every rendered frame shows both halves right (see RenderCheckOp).
+  // Every rendered frame shows both halves right (see RenderCheckOp).
   const bool rendered_ok =
       opts.display != Display::kOffscreen ||
-      (report->rendered > 0 && report->rendered_matched * 10U >= report->rendered * 8U);
+      (report->rendered > 0 && report->rendered_matched == report->rendered);
   const bool passed = !timed_out && session.diagnostics().empty() &&
                       termination == holoscan::RunTermination::kRequestedCompleted &&
                       done == frames && report->failures.empty() && rendered_ok;
