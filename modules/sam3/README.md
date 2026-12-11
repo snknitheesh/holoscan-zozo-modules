@@ -188,7 +188,7 @@ bit for bit.
 ## Use it in your graph
 
 ```cmake
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS core sensor_io)
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS core sensor_io)
 find_package(holoscan-sam3 1.0 REQUIRED CONFIG)
 target_link_libraries(my_app PRIVATE holoscan::sam3)
 ```
@@ -307,7 +307,7 @@ Transformers from `safetensors` files only, whose digests are pinned.
 
 ## Requirements
 
-- Holoscan SDK 5.0 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10;
+- Holoscan SDK 5.1 (Core, Sensor I/O and Inference, which brings HoloInfer and TensorRT 10;
   Visualization for the overlay; Testing for the tests), CUDA 13, CMake 4.0 or later and a C++20
   compiler.
 - For SAM 3: about 2 GiB of free GPU memory with FP16 engines (7.5 GiB with FP32), access to the

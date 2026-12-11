@@ -16,7 +16,7 @@ if(SAM3_SEGMENTATION_ENABLE_VISUALIZATION)
   list(APPEND _holoscan_components visualization)
   list(APPEND _sam3_components overlay)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(holoscan-sam3 1.0 REQUIRED CONFIG COMPONENTS ${_sam3_components})
 find_package(CUDAToolkit REQUIRED)
 

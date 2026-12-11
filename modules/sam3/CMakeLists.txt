@@ -61,7 +61,7 @@ if(HOLOSCAN_SAM3_BUILD_TESTING)
   # The operator tests use the SDK's operator test harness.
   list(APPEND _holoscan_components testing)
 endif()
-find_package(holoscan 5.0 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
+find_package(holoscan 5.1 REQUIRED CONFIG COMPONENTS ${_holoscan_components})
 find_package(CUDAToolkit REQUIRED)
 
 # holoscan::sam3: Sam3SegmentationOp, its kernels, the prompt table, and the stub model,
