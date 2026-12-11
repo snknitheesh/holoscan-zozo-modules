@@ -178,7 +178,9 @@ instances together, best first (ties by prompt, then query), keeps `max_instance
 boxes to the image, and upsamples their masks to the image bilinearly with half-pixel centers
 (PyTorch's `interpolate(mode="bilinear", align_corners=False)`, as SAM 3's postprocessing), a
 pixel being inside where the logit exceeds the threshold's. Each label image pixel names the best
-instance covering it. Nothing is copied to the host.
+instance covering it. Nothing is copied to the host but how many instances of each prompt passed
+the threshold, 4 bytes per prompt, which the GPU writes to mapped host memory so that the operator
+can warn when `max_instances` dropped some.
 
 The per-pixel arithmetic is in [`pixel_math.hpp`](include/holoscan/sam3/pixel_math.hpp), shared by
 the kernels and the host references in [`reference.hpp`](include/holoscan/sam3/reference.hpp). The
