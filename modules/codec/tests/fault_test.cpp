@@ -71,6 +71,8 @@ struct Fakes {
   // The fake decoder does not say which access unit a frame came from (as v4l2 without low
   // latency), and gives no frame for an access unit without a slice.
   std::atomic<bool> inexact{false};
+  // Whether the front end said the latest access unit gives a frame.
+  std::atomic<bool> gives_frame{true};
 };
 Fakes& fakes() {
   static Fakes instance;
@@ -130,9 +132,11 @@ class FakeDecoder final : public detail::DecoderBackend {
     detail::check_cuda(cudaMemset(memory_, 128, pitch_ * kSide * 3 / 2), "cudaMemset");
   }
   ~FakeDecoder() override { cudaFree(memory_); }
-  void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, cudaStream_t stream,
+  void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, bool gives_frame,
+              cudaStream_t stream,
               const detail::FrameSink& sink) override {
     behave(fakes().decode, "fake decoder");
+    fakes().gives_frame = gives_frame;
     // As a decoder does: no frame for parameter sets alone, nor for a RASL picture after the CRA
     // picture decoding started at.
     if (fakes().inexact && (std::ranges::equal(access_unit, kParameterSets) ||
@@ -407,9 +411,11 @@ void check_rasl_after_cra() {
   std::vector<DecodedFrame> frames = decoder.decode(kCra, 30, nullptr);
   VERIFY(frames.size() == 1 && frames[0].pts == 30);
   VERIFY(decoder.decode(kRasl, 10, nullptr).empty());
+  VERIFY(!fakes().gives_frame);  // The backend is told not to wait for a frame.
   frames = decoder.decode(kTrail, 40, nullptr);
   VERIFY_MSG(frames.size() == 1 && frames[0].pts == 40,
              "pts " + std::to_string(frames.empty() ? -1 : frames[0].pts));
+  VERIFY(fakes().gives_frame);
   fakes().inexact = false;
 }
 

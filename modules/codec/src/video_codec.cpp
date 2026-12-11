@@ -174,7 +174,7 @@ std::string run_self_test(Backend backend, Codec codec, bool decode, int device)
     const detail::FrameSink count = [&frames](const detail::Nv12Frame&, std::uint64_t) {
       ++frames;
     };
-    decoder->decode(access_unit, 0, nullptr, count);
+    decoder->decode(access_unit, 0, true, nullptr, count);
     decoder->flush(nullptr, count);
     return frames > 0 ? std::string() : "the test frame decoded to nothing";
   } catch (const std::exception& error) {
@@ -571,7 +571,8 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
   // the decoder does not show, leaves no pts: one left waiting would be taken by the next frame
   // where the decoder does not say which access unit a frame came from, shifting every later
   // frame's pts.
-  if (info.slices != 0 && !(impl.rasl_hidden && info.rasl)) {
+  const bool gives_frame = info.slices != 0 && !(impl.rasl_hidden && info.rasl);
+  if (gives_frame) {
     impl.pts_of.emplace(id, pts);
   }
   while (impl.pts_of.size() > kMaxPendingIds) {
@@ -580,7 +581,7 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
   const detail::StopScope stop_scope(impl.stop_check);
   try {
     impl.run(sink, [&](const detail::FrameSink& backend_sink) {
-      impl.session->decode(access_unit, id, stream, backend_sink);
+      impl.session->decode(access_unit, id, gives_frame, stream, backend_sink);
     });
   } catch (...) {
     // Whatever failed, from the hardware to the sink, the session's state is unknown.

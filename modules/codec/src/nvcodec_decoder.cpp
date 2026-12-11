@@ -86,7 +86,8 @@ class NvcodecDecoder final : public DecoderBackend {
     drop_retired();
   }
 
-  void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, cudaStream_t stream,
+  void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, bool /*gives_frame*/,
+              cudaStream_t stream,
               const FrameSink& sink) override {
     CUVIDSOURCEDATAPACKET packet{};
     packet.flags = CUVID_PKT_ENDOFPICTURE;
