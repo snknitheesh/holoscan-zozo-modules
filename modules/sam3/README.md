@@ -196,7 +196,10 @@ target_link_libraries(my_app PRIVATE holoscan::sam3)
 ```
 
 ```cpp
+#include <holoscan/core/compile.hpp>
+#include <holoscan/core/graph.hpp>
 #include <holoscan/core/managed_shutdown_signals.hpp>
+#include <holoscan/core/run.hpp>
 #include <holoscan/sam3/sam3_segmentation_op.hpp>
 
 namespace s3 = holoscan::sam3;
