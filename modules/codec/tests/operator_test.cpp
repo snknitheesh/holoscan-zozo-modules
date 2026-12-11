@@ -701,6 +701,44 @@ void check_decoder_feeds_encoder(Codec codec) {
              std::to_string(count->load()) + " access units re-encoded");
 }
 
+// The run fails with `what` in its diagnostics.
+void fails_with(const holoscan::testing::TestResult& result, const std::string& what) {
+  const std::string failure = result.ok() ? "" : one_line(result.describe_failure());
+  VERIFY_MSG(failure.find(what) != std::string::npos,
+             "expected a failure with \"" + what + "\", got: " + failure);
+}
+
+// Images the encoder cannot read, and an access unit of no codec the decoder knows, fail the
+// run with why. (The harness refuses other element types and non-contiguous tensors itself; the
+// fault tests check the encoder's reader on those.)
+void check_rejected_inputs() {
+  const auto encoding = [](const holoscan::schema::ImageT& image) {
+    auto h = strict_test<VideoEncoderOp>(encoder_config(Codec::kH264));
+    h.push("image", image);
+    h.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
+    return h.run();
+  };
+  holoscan::schema::ImageT image = test_image(640, 480, 0);
+  image.encoding = holoscan::schema::ImageEncoding_MONO8;
+  fails_with(encoding(image), "unsupported image encoding");
+  image = test_image(640, 480, 0);
+  image.data = host_tensor(Bytes(640U * 480U * 3U), {480 * 640 * 3});
+  fails_with(encoding(image), "shape must be");
+  image.data = host_tensor(Bytes(640U * 480U * 4U), {480, 640, 4});
+  fails_with(encoding(image), "shape must be");
+
+  std::vector<holoscan::schema::ImageT> images{test_image(640, 480, 0)};
+  auto inputs = as_input(run_encoder(encoder_config(Codec::kH264), images));
+  VERIFY(inputs.size() == 1);
+  if (inputs.empty()) return;
+  inputs.front().codec = static_cast<schema::VideoCodec>(7);
+  auto decoding = strict_test<VideoDecoderOp>(decoder_config());
+  decoding.push("bitstream", inputs.front());
+  decoding.output_device("image", holoscan::DeviceId{0});
+  decoding.capture_snapshot<holoscan::schema::ImageT>("image");
+  fails_with(decoding.run(), "unknown codec 7");
+}
+
 // A backend that cannot run here fails the run at startup, even when no frame ever comes.
 void check_startup_failure() {
   std::optional<Backend> missing;
@@ -809,6 +847,7 @@ int main() {
     std::cout << "SKIPPED: no backend encodes and decodes here\n";
     return test::kSkipped;
   }
+  if (usable(Codec::kH264)) cases.push_back({"rejected inputs", check_rejected_inputs});
   cases.push_back({"a backend that cannot run fails at startup", check_startup_failure});
   return test::run(cases);
 }

@@ -392,6 +392,12 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
                 std::to_string(config_.max_width) + "x" + std::to_string(config_.max_height)));
   }
 
+  if (size != 0 && message.codec != schema::VideoCodec_H264 &&
+      message.codec != schema::VideoCodec_H265) {
+    return holoscan::make_unexpected(
+        invalid("unknown codec " + std::to_string(static_cast<int>(message.codec))));
+  }
+
   cudaStream_t stream = context.cuda_stream().get();
   if (stream == nullptr) {
     if (!state.own_stream) {
