@@ -86,7 +86,9 @@ sam3_segmentation: frames=200/200 prompts=3 instances=600 latency_ms: mean=29.51
 sam3_segmentation: verdict=PASS
 ```
 
-It exits 0 on `PASS`, and on `STOPPED` for a camera without `--count`, whose normal end is a stop
+Once every frame is reported, it says so (`sam3_segmentation: all N frames reported`), so that a
+failure while the run winds down is told apart from one during the frames. It exits 0 on `PASS`,
+and on `STOPPED` for a camera without `--count`, whose normal end is a stop
 request (Ctrl+C, closing the window); any other stop, and every failure, exits 1, and unusable
 options exit 2. The latency is from an image's capture to its instances on the host; the GPU memory
 is the drop in free memory during the run. In real time the line also counts `skipped` frames (passed

@@ -55,7 +55,7 @@ set_tests_properties(sam3_app_stub_setup PROPERTIES FIXTURES_SETUP sam3_stub)
 # and FP32, text and box prompts, fewer slots than instances, and files written.
 set(_stub --model stub --period-ms 5)
 set(_checked "failed=0 worst_pixels=0.*verdict=PASS")
-sam3_app_test(sam3_app_synthetic 0 "frames=20/20 prompts=2 instances=40 .*reference: checked=20 ${_checked}"
+sam3_app_test(sam3_app_synthetic 0 "all 20 frames reported.*frames=20/20 prompts=2 instances=40 .*reference: checked=20 ${_checked}"
   ${_stub} --count 20
 )
 sam3_app_test(sam3_app_bgr8_fp32 0 "frames=20/20 .*reference: checked=20 ${_checked}"

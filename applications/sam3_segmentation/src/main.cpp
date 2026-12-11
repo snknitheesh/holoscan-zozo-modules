@@ -953,12 +953,21 @@ int execute(const Options& opts, SignalDomain& signals) {
   const auto startup_patience = std::chrono::steady_clock::duration(
       std::chrono::seconds(opts.startup_timeout_seconds) + margin);
   std::uint32_t seen = 0;
+  bool announced_all = false;
   auto last_progress = std::chrono::steady_clock::now();
   std::optional<std::uint32_t> timed_out_after;
   while (session.is_running()) {
     std::this_thread::sleep_for(10ms);
     if (free_before != 0) {
       least_free = std::min(least_free, gpu_free_bytes());
+    }
+    // Said as soon as it is so, so that a failure while the session winds down
+    // is told apart from one during the frames.
+    if (!announced_all && frames != 0 &&
+        (realtime ? report->last_frame_id.load() >= frames : report->frames.load() >= frames)) {
+      announced_all = true;
+      std::cout << std::string(kAppName) + ": all " + std::to_string(frames) + " frames reported\n"
+                << std::flush;
     }
     const auto now = std::chrono::steady_clock::now();
     if (const std::uint32_t reported = report->frames.load(); reported != seen) {
