@@ -58,7 +58,7 @@ them came, every check held, and offscreen, when every rendered frame shows both
 it prints a summary and a verdict:
 
 ```text
-codec_demo: codec=h265 backend=v4l2 frames=60/60 keyframes=2 psnr_db: mean=38.23 min=37.14 bitrate_mbps=1.93
+codec_demo: codec=h265 backend=nvcodec workers=1 frames=60/60 keyframes=2 psnr_db: mean=38.22 min=37.14 bitrate_mbps=1.97
 codec_demo: verdict=PASS
 ```
 
@@ -89,9 +89,11 @@ edges; the other display edges keep the newest only.
 
 `ctest` in the build folder runs the demo with H.265 at a constant QP, with H.264 at a constant
 bitrate on an odd frame size, with a decoder that holds frames back (`--low-latency false`), and
-offscreen with every rendered frame checked, also with a camera faster than the chain; runs the
-endless graph's edges and automatic partitioning headless; checks that the finite graphs compile to
-one worker for the frames (two with HoloViz) and the window graph compiles; and checks that bad
-options are refused. Each needs a GPU with the video engines, or Jetson Orin; without one the demo
-exits 77 and the test is skipped, except in CI, where it fails, as does a run whose `auto` picks
-another backend than the lane's.
+offscreen with every rendered frame checked, also with a camera faster than the chain; checks
+that every graph, headless, offscreen or in a window, compiles to one worker; runs the benchmark on
+`auto`'s backend and on `v4l2`; and checks that bad options are refused. Every test needs the
+NVIDIA driver (the demo links `libcuda`). Those that run frames also need a GPU with the video
+engines, or Jetson Orin: without one the demo exits 77 and the test is skipped, except in CI,
+where it fails, as does a run whose `auto` picks another backend than the lane's (the `v4l2`
+benchmark is skipped where `v4l2` does not work). The compile-only and bad-option tests run no
+frames and need no video engine.

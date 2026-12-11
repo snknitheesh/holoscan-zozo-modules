@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The demo end to end, through run_and_match.cmake, which checks its exit status and its output:
-# codec_app_test(<name> <exit status> <output regex> <arguments>...). Each needs a GPU with a
-# hardware encoder and decoder; without one the demo exits 77 and the test is skipped, except in
-# CI (HOLOSCAN_CI_PLATFORM set), where that fails. The module's own suite covers the operators.
+# codec_app_test(<name> <exit status> <output regex> <arguments>...). Each needs the NVIDIA
+# driver (the demo links libcuda); those that run frames also need a GPU with a hardware encoder
+# and decoder: without one the demo exits 77 and the test is skipped, except in CI
+# (HOLOSCAN_CI_PLATFORM set), where that fails. The compile-only and bad-option tests run no
+# frames. The module's own suite covers the operators.
 # Every test also fails on a connection whose contract the SDK could not prove: SDK 5.3 rejects
 # such a graph.
 set(_run_and_match "${CMAKE_CURRENT_SOURCE_DIR}/run_and_match.cmake")
