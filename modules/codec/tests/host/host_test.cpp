@@ -334,27 +334,38 @@ void check_abandoned_call() {
 void check_low_latency_pacing() {
   detail::LowLatencyPacing pacing;
   // Keeping up: each access unit's frame comes within the wait.
-  VERIFY(pacing.wait_for(0, false, 0));
-  VERIFY(pacing.wait_for(1, true, 0));
-  VERIFY(pacing.wait_for(2, true, 1));
+  VERIFY(pacing.wait_for(0, true, false, 0));
+  VERIFY(pacing.wait_for(1, true, true, 0));
+  VERIFY(pacing.wait_for(2, true, true, 1));
   // Access unit 2's frame is slow: the wait times out.
   pacing.timed_out();
   VERIFY(pacing.behind() && pacing.late() == 1);
   // By access unit 3, frame 2 came out: caught up, so it waits again.
-  VERIFY(pacing.wait_for(3, true, 2));
+  VERIFY(pacing.wait_for(3, true, true, 2));
   VERIFY(!pacing.behind());
   for (std::uint64_t id = 4; id < 100; ++id) {
-    VERIFY(pacing.wait_for(id, true, id - 1));
+    VERIFY(pacing.wait_for(id, true, true, id - 1));
   }
   VERIFY(pacing.late() == 1 && pacing.falls() == 1);
 
   // Still behind at the next access unit (frame 101 not out yet): it does not wait, and that
   // access unit's frame comes late too, until the frames catch up.
-  pacing.timed_out();  // Access unit 100.
-  VERIFY(!pacing.wait_for(101, true, 99));
-  VERIFY(!pacing.wait_for(102, true, 100));
-  VERIFY(pacing.wait_for(103, true, 102));
+  VERIFY(pacing.wait_for(100, true, true, 99));
+  pacing.timed_out();  // Access unit 100's frame is slow.
+  VERIFY(!pacing.wait_for(101, true, true, 99));
+  VERIFY(!pacing.wait_for(102, true, true, 100));
+  VERIFY(pacing.wait_for(103, true, true, 102));
   VERIFY(pacing.late() == 4 && pacing.falls() == 2);
+
+  // Parameter sets alone (access unit 104, then 106) give no frame: not waited for, never late,
+  // and the decoder has caught up once the frame before them is out.
+  VERIFY(!pacing.wait_for(104, false, true, 103));
+  VERIFY(pacing.late() == 4);
+  VERIFY(pacing.wait_for(105, true, true, 103));
+  pacing.timed_out();  // Access unit 105's frame is slow.
+  VERIFY(!pacing.wait_for(106, false, true, 104));
+  VERIFY(pacing.wait_for(107, true, true, 105));
+  VERIFY(pacing.late() == 5 && pacing.falls() == 3);
 }
 
 }  // namespace

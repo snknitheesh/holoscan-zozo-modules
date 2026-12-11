@@ -14,15 +14,24 @@ namespace holoscan::codec::detail {
 // within a few milliseconds while the decoder keeps up. When one frame takes longer than that
 // wait, the decoder is behind: decode() stops waiting, and hands frames out as they come, one or
 // more access units late, until the decoder has caught up, when every frame before the next
-// access unit's is out; then it waits again.
+// access unit's is out; then it waits again. An access unit that gives no frame (parameter sets
+// alone) is not waited for, and is never late.
 class LowLatencyPacing {
  public:
   // Before access unit `id` (ids count up in decode order): whether decode() waits for its
-  // frame, given whether any frame has come out and the access unit of the latest one.
-  [[nodiscard]] bool wait_for(std::uint64_t id, bool shown, std::uint64_t last_shown) {
-    if (behind_ && shown && last_shown + 1U >= id) {
+  // frame, given whether it gives one, whether any frame has come out, and the access unit of the
+  // latest one.
+  [[nodiscard]] bool wait_for(std::uint64_t id, bool gives_frame, bool shown,
+                              std::uint64_t last_shown) {
+    if (!gives_frame) {
+      return false;
+    }
+    // Caught up: the frame of the access unit before this one (that gives one) is out.
+    if (behind_ && shown && (!framed_ || last_shown >= previous_)) {
       behind_ = false;
     }
+    framed_ = true;
+    previous_ = id;
     if (behind_) {
       ++late_;
     }
@@ -44,6 +53,9 @@ class LowLatencyPacing {
 
  private:
   bool behind_{};
+  // The latest access unit that gave a frame, if any.
+  bool framed_{};
+  std::uint64_t previous_{};
   std::uint64_t late_{};
   std::uint64_t falls_{};
 };

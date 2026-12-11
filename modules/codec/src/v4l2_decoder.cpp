@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include <holoscan/codec/bitstream.hpp>
 #include <linux/videodev2.h>              // NOLINT(build/include_order)
 #include <sys/stat.h>                     // NOLINT(build/include_order)
 #include <vpi/Image.h>                    // NOLINT(build/include_order)
@@ -119,7 +120,7 @@ void check_vpi(VPIStatus status, const char* what) {
 class V4l2Decoder final : public DecoderBackend {
  public:
   V4l2Decoder(Codec codec, bool low_latency)
-      : device_(kV4l2DecoderDevice), low_latency_(low_latency) {
+      : device_(kV4l2DecoderDevice), codec_(codec), low_latency_(low_latency) {
     // A constructor that throws runs no destructor: release what was set up so far.
     struct ReleaseOnFailure {
       V4l2Decoder& decoder;
@@ -180,7 +181,9 @@ class V4l2Decoder final : public DecoderBackend {
       }
       return;
     }
-    const bool own_frame = low_latency_ && pacing_.wait_for(id, shown_, last_shown_);
+    // Parameter sets alone give no frame: nothing to wait for.
+    const bool gives_frame = analyze_access_unit(codec_, access_unit).slices != 0;
+    const bool own_frame = low_latency_ && pacing_.wait_for(id, gives_frame, shown_, last_shown_);
     const bool came = poll_until(
         [&] { return collect(stream, sink) && (!own_frame || (shown_ && last_shown_ >= id)); },
         shown_ ? kFrameTimeout : kWarmUpTimeout, "v4l2 decoder: decoding a frame");
@@ -386,6 +389,7 @@ class V4l2Decoder final : public DecoderBackend {
   }
 
   V4l2Device device_;
+  Codec codec_;
   bool low_latency_;
   // Whether a frame has come out of this stream yet, and the id of the latest one.
   bool shown_{};
