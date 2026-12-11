@@ -14,6 +14,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -119,6 +120,14 @@ class V4l2Decoder final : public DecoderBackend {
  public:
   V4l2Decoder(Codec codec, bool low_latency)
       : device_(kV4l2DecoderDevice), low_latency_(low_latency) {
+    // A constructor that throws runs no destructor: release what was set up so far.
+    struct ReleaseOnFailure {
+      V4l2Decoder& decoder;
+      int exceptions = std::uncaught_exceptions();
+      ~ReleaseOnFailure() {
+        if (std::uncaught_exceptions() > exceptions) decoder.release();
+      }
+    } release_on_failure{*this};
     if (!vpi().error.empty()) {
       throw std::runtime_error("v4l2 decoder: " + vpi().error);
     }
@@ -145,21 +154,7 @@ class V4l2Decoder final : public DecoderBackend {
     check_vpi(vpi().stream_create(VPI_BACKEND_VIC, &vpi_stream_), "vpiStreamCreate");
   }
 
-  ~V4l2Decoder() override {
-    device_.stream_off(kCoded);
-    stop_frames();
-    device_.release_buffers(kCoded, coded_buffers_);
-    if (vpi_stream_ != nullptr) {
-      vpi().stream_sync(vpi_stream_);
-    }
-    if (output_image_ != nullptr) {
-      vpi().image_destroy(output_image_);
-    }
-    if (vpi_stream_ != nullptr) {
-      vpi().stream_destroy(vpi_stream_);
-    }
-    cudaFree(output_);
-  }
+  ~V4l2Decoder() override { release(); }
 
   void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, cudaStream_t stream,
               const FrameSink& sink) override {
@@ -280,6 +275,27 @@ class V4l2Decoder final : public DecoderBackend {
     for (std::uint32_t i = 0; i < frame_buffers_.size(); ++i) {
       device_.queue(kFrames, i, std::vector<std::uint32_t>(frame_planes_, 0), 0);
     }
+  }
+
+  // Stops the device and releases its buffers, the VPI objects and the output; for the destructor,
+  // and a constructor that fails part way.
+  void release() noexcept {
+    device_.stream_off(kCoded);
+    stop_frames();
+    device_.release_buffers(kCoded, coded_buffers_);
+    if (vpi_stream_ != nullptr) {
+      vpi().stream_sync(vpi_stream_);
+    }
+    if (output_image_ != nullptr) {
+      vpi().image_destroy(output_image_);
+      output_image_ = nullptr;
+    }
+    if (vpi_stream_ != nullptr) {
+      vpi().stream_destroy(vpi_stream_);
+      vpi_stream_ = nullptr;
+    }
+    cudaFree(output_);
+    output_ = nullptr;
   }
 
   void stop_frames() {

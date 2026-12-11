@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -55,6 +56,14 @@ class V4l2Encoder final : public EncoderBackend {
         width_(width),
         height_(height),
         frame_rate_(settings.frame_rate) {
+    // A constructor that throws runs no destructor: release what was set up so far.
+    struct ReleaseOnFailure {
+      V4l2Encoder& encoder;
+      int exceptions = std::uncaught_exceptions();
+      ~ReleaseOnFailure() {
+        if (std::uncaught_exceptions() > exceptions) encoder.release();
+      }
+    } release_on_failure{*this};
     v4l2_format coded{};
     coded.type = kCoded;
     coded.fmt.pix_mp.width = static_cast<std::uint32_t>(width);
@@ -115,17 +124,7 @@ class V4l2Encoder final : public EncoderBackend {
     }
   }
 
-  ~V4l2Encoder() override {
-    for (void* pointer : pinned_) {
-      cudaHostUnregister(pointer);
-    }
-    if (streaming_) {
-      device_.stream_off(kRaw);
-      device_.stream_off(kCoded);
-    }
-    device_.release_buffers(kRaw, raw_buffers_);
-    device_.release_buffers(kCoded, coded_buffers_);
-  }
+  ~V4l2Encoder() override { release(); }
 
   std::vector<std::uint8_t> encode(const Nv12Frame& frame, bool /*keyframe*/,
                                    cudaStream_t stream) override {
@@ -186,6 +185,22 @@ class V4l2Encoder final : public EncoderBackend {
   }
 
  private:
+  // Unpins and releases the buffers, and stops the device; for the destructor, and a constructor
+  // that fails part way.
+  void release() noexcept {
+    for (void* pointer : pinned_) {
+      cudaHostUnregister(pointer);
+    }
+    pinned_.clear();
+    if (streaming_) {
+      device_.stream_off(kRaw);
+      device_.stream_off(kCoded);
+      streaming_ = false;
+    }
+    device_.release_buffers(kRaw, raw_buffers_);
+    device_.release_buffers(kCoded, coded_buffers_);
+  }
+
   void configure(const EncoderSettings& settings) {
     if (settings.codec == Codec::kH264) {
       device_.set_control(V4L2_CID_MPEG_VIDEO_H264_PROFILE, V4L2_MPEG_VIDEO_H264_PROFILE_HIGH,

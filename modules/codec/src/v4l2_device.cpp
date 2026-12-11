@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -138,6 +139,16 @@ std::vector<V4l2Buffer> V4l2Device::request_buffers(v4l2_buf_type type, std::uin
   request.memory = V4L2_MEMORY_MMAP;
   check_ioctl(VIDIOC_REQBUFS, &request, "VIDIOC_REQBUFS");
   std::vector<V4l2Buffer> buffers(request.count);
+  // On a failure part way, the planes exported and mapped so far, and the buffers, go back.
+  struct ReleaseOnFailure {
+    V4l2Device& device;
+    v4l2_buf_type type;
+    std::vector<V4l2Buffer>& buffers;
+    int exceptions = std::uncaught_exceptions();
+    ~ReleaseOnFailure() {
+      if (std::uncaught_exceptions() > exceptions) device.release_buffers(type, buffers);
+    }
+  } release_on_failure{*this, type, buffers};
   for (std::uint32_t index = 0; index < request.count; ++index) {
     v4l2_plane plane_info[VIDEO_MAX_PLANES] = {};
     v4l2_buffer buffer{};
