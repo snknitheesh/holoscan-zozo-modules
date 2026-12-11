@@ -153,6 +153,20 @@ void check_h265() {
   Bytes trail;
   append_nal(trail, Codec::kH265, 1);
   VERIFY(!analyze_access_unit(Codec::kH265, trail).random_access);
+  VERIFY(!analyze_access_unit(Codec::kH265, cra).bla &&
+         !analyze_access_unit(Codec::kH265, cra).rasl);
+  // BLA and RASL pictures.
+  for (const int type : {16, 17, 18}) {
+    Bytes bla;
+    append_nal(bla, Codec::kH265, type);
+    VERIFY(analyze_access_unit(Codec::kH265, bla).bla);
+  }
+  for (const int type : {8, 9}) {
+    Bytes rasl;
+    append_nal(rasl, Codec::kH265, type);
+    VERIFY(analyze_access_unit(Codec::kH265, rasl).rasl);
+  }
+  VERIFY(!analyze_access_unit(Codec::kH265, trail).rasl);
 }
 
 void check_degenerate_streams() {

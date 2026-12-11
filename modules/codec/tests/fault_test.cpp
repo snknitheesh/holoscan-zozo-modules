@@ -81,6 +81,15 @@ const Bytes kKeyframe{0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x68, 0xce, 0, 0, 0, 1
 const Bytes kInterframe{0, 0, 0, 1, 0x41, 0x9a};
 // Parameter sets alone (SPS, PPS): no slice, so no frame.
 const Bytes kParameterSets{0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x68, 0xce};
+// H.265: a CRA picture with its parameter sets (VPS, SPS, PPS), a RASL picture, and a trailing one.
+const Bytes kCra = [] {
+  Bytes unit{0, 0, 0, 1, 0x40, 0x01, 0, 0, 0, 1, 0x42, 0x01};              // VPS, SPS
+  const Bytes rest{0, 0, 0, 1, 0x44, 0x01, 0, 0, 0, 1, 0x2a, 0x01, 0xaf};  // PPS, CRA
+  unit.insert(unit.end(), rest.begin(), rest.end());
+  return unit;
+}();
+const Bytes kRasl{0, 0, 0, 1, 0x10, 0x01, 0xaf};
+const Bytes kTrail{0, 0, 0, 1, 0x02, 0x01, 0xaf};
 
 void behave(Behavior behavior, const char* what) {
   if (behavior == Behavior::kTimesOut) {
@@ -123,7 +132,10 @@ class FakeDecoder final : public detail::DecoderBackend {
   void decode(std::span<const std::uint8_t> access_unit, std::uint64_t id, cudaStream_t stream,
               const detail::FrameSink& sink) override {
     behave(fakes().decode, "fake decoder");
-    if (fakes().inexact && std::ranges::equal(access_unit, kParameterSets)) {
+    // As a decoder does: no frame for parameter sets alone, nor for a RASL picture after the CRA
+    // picture decoding started at.
+    if (fakes().inexact && (std::ranges::equal(access_unit, kParameterSets) ||
+                            std::ranges::equal(access_unit, kRasl))) {
       return;
     }
     if (fakes().damage) {
@@ -311,6 +323,21 @@ void check_parameter_sets_alone() {
   VERIFY(frames.size() == 1);
   VERIFY_MSG(frames[0].pts == 30 && frames[0].unit == 2,
              "pts " + std::to_string(frames[0].pts) + ", unit " + std::to_string(frames[0].unit));
+  fakes().inexact = false;
+}
+
+// Where the decoder does not say which access unit a frame came from, a RASL picture after the CRA
+// picture the stream starts at, which the decoder does not show, leaves no pts behind.
+void check_rasl_after_cra() {
+  reset_fakes();
+  fakes().inexact = true;
+  VideoDecoder decoder(Codec::kH265, Backend::kNvcodec);
+  std::vector<DecodedFrame> frames = decoder.decode(kCra, 30, nullptr);
+  VERIFY(frames.size() == 1 && frames[0].pts == 30);
+  VERIFY(decoder.decode(kRasl, 10, nullptr).empty());
+  frames = decoder.decode(kTrail, 40, nullptr);
+  VERIFY_MSG(frames.size() == 1 && frames[0].pts == 40,
+             "pts " + std::to_string(frames.empty() ? -1 : frames[0].pts));
   fakes().inexact = false;
 }
 
@@ -542,6 +569,7 @@ int main(int argc, char** argv) {
       {"damaged and late frames stay counted", check_counts_kept},
       {"a stuck session keeps its frame", check_stuck_session},
       {"parameter sets alone leave no pts behind", check_parameter_sets_alone},
+      {"a hidden RASL picture leaves no pts behind", check_rasl_after_cra},
       {"the image reader refuses malformed tensors", check_image_reader},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
       {"a stopping run ends the encoder's wait", check_operator_stops},

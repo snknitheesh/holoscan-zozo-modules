@@ -20,6 +20,9 @@ constexpr int kH264Pps = 8;
 
 // H.265 nal_unit_type values (ITU-T H.265 table 7-1).
 constexpr int kH265LastVclType = 31;
+constexpr int kH265RaslN = 8;
+constexpr int kH265RaslR = 9;
+constexpr int kH265BlaNLp = 18;
 constexpr int kH265BlaWLp = 16;
 constexpr int kH265IdrWRadl = 19;
 constexpr int kH265IdrNLp = 20;
@@ -146,6 +149,8 @@ AccessUnitInfo analyze_access_unit(Codec codec, std::span<const std::uint8_t> au
       if (type >= kH265BlaWLp && type <= kH265CraNut) {
         info.random_access = true;
       }
+      info.bla = info.bla || (type >= kH265BlaWLp && type <= kH265BlaNLp);
+      info.rasl = info.rasl || type == kH265RaslN || type == kH265RaslR;
     }
   }
   return info;

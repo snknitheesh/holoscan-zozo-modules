@@ -419,6 +419,9 @@ struct VideoDecoder::Impl {
   std::uint64_t next_id{};
   std::map<std::uint64_t, std::int64_t> pts_of;
   std::uint64_t skipped{};
+  // H.265: after the CRA picture the session started at, or a BLA picture, the RASL pictures that
+  // follow (until the next random access picture) are not shown.
+  bool rasl_hidden{};
   // The copies the vector-returning decode() and flush() hand out, and their memory.
   std::vector<PitchedBuffer> pool;
   StopCheck stop_check;
@@ -530,7 +533,8 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
   if (access_unit.empty()) {
     return;
   }
-  if (!impl.session) {
+  const bool starts = !impl.session;
+  if (starts) {
     if (!is_keyframe(impl.codec, access_unit)) {
       ++impl.skipped;
       return;
@@ -540,10 +544,15 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
                        : detail::create_v4l2_decoder(impl.codec, impl.low_latency);
   }
   const std::uint64_t id = impl.next_id++;
-  // An access unit without a slice (parameter sets alone) gives no frame: a waiting pts for it
-  // would be taken by the next frame where the decoder does not say which access unit a frame
-  // came from, shifting every later frame's pts by one.
-  if (analyze_access_unit(impl.codec, access_unit).slices != 0) {
+  const AccessUnitInfo info = analyze_access_unit(impl.codec, access_unit);
+  if (info.random_access) {
+    impl.rasl_hidden = !info.idr && (starts || info.bla);
+  }
+  // An access unit that gives no frame, without a slice (parameter sets alone) or a RASL picture
+  // the decoder does not show, leaves no pts: one left waiting would be taken by the next frame
+  // where the decoder does not say which access unit a frame came from, shifting every later
+  // frame's pts.
+  if (info.slices != 0 && !(impl.rasl_hidden && info.rasl)) {
     impl.pts_of.emplace(id, pts);
   }
   while (impl.pts_of.size() > kMaxPendingIds) {

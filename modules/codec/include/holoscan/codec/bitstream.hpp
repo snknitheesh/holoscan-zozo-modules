@@ -44,6 +44,10 @@ struct AccessUnitInfo {
   bool random_access{};
   // Slices of any picture.
   std::size_t slices{};
+  // H.265 only: a BLA picture, after which the RASL pictures are not shown; and a RASL picture,
+  // which a decoder does not show after a BLA picture or the CRA picture decoding started at.
+  bool bla{};
+  bool rasl{};
 };
 
 [[nodiscard]] AccessUnitInfo analyze_access_unit(Codec codec, std::span<const std::uint8_t> au);
