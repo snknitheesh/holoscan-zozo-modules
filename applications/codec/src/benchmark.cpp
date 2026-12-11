@@ -4,9 +4,10 @@
 // The demo's --benchmark mode: encode and decode throughput of VideoEncoder and VideoDecoder at
 // 1920x1080 and 3840x2160, for each codec, on the backends the demo's --backend chooses (by
 // default the first that works here): frames of the test video already in device memory, encoded
-// one after another as a low-latency stream, then the access units decoded, after ten untimed
-// frames that build and warm up the sessions. Each figure is frames per second of the whole call:
-// color conversion, the hardware, and the copies in and out.
+// one after another as a low-latency stream, then the access units decoded and the decoder
+// flushed, after ten untimed frames that build and warm up the sessions. Each figure is frames
+// per second of the whole call: color conversion, the hardware, and the copies in and out. A
+// measurement fails when fewer frames come out of the decoder than went into the encoder.
 // Prints a table; exits 77 (skipped) when the chosen backends cannot encode and decode here.
 
 #include "benchmark.hpp"
@@ -99,16 +100,23 @@ Result measure(Codec codec, const Size& size, const BenchmarkOptions& options) {
   result.encode_fps = frames / encode_time.count();
   result.mbps = static_cast<double>(total) * 8.0 * settings.frame_rate / frames / 1e6;
 
+  std::uint32_t warm_up_decoded = 0;
   for (std::uint32_t i = 0; i < kWarmUpFrames; ++i) {
-    (void)decoder.decode(units[i].data, i, stream);
+    warm_up_decoded += static_cast<std::uint32_t>(decoder.decode(units[i].data, i, stream).size());
   }
   std::uint32_t decoded = 0;
   const auto decode_start = std::chrono::steady_clock::now();
   for (std::uint32_t i = kWarmUpFrames; i < kWarmUpFrames + frames; ++i) {
     decoded += static_cast<std::uint32_t>(decoder.decode(units[i].data, i, stream).size());
   }
+  // The frames the decoder still holds belong to the timed ones.
+  decoded += static_cast<std::uint32_t>(decoder.flush(stream).size());
   check(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
   const std::chrono::duration<double> decode_time = std::chrono::steady_clock::now() - decode_start;
+  if (warm_up_decoded + decoded != kWarmUpFrames + frames) {
+    throw std::runtime_error("decoded " + std::to_string(warm_up_decoded + decoded) + " of " +
+                             std::to_string(kWarmUpFrames + frames) + " frames");
+  }
   result.decode_fps = decoded / decode_time.count();
 
   for (std::uint8_t* image : images) cudaFree(image);

@@ -50,7 +50,7 @@ In a container, `NVIDIA_DRIVER_CAPABILITIES` must include `video` (the repositor
 | `--render-file FILE` | none | Offscreen: the last rendered frame, as PPM |
 | `--min-psnr DB` | 0 (off) | Fail on a decoded frame below this |
 | `--timeout-seconds N` | 60 | Fail when no frame comes for this long |
-| `--benchmark N` | off | Instead of the graph, time N frames of encoding and decoding at 1080p and 2160p for each codec on the `--backend` chosen, and print frames per second; takes no other option |
+| `--benchmark N` | off | Instead of the graph, time N frames of encoding and decoding at 1080p and 2160p for each codec on the `--backend` chosen, and print frames per second; takes no other option, and fails when a frame does not come out of the decoder |
 | `--compile-only true\|false` | `false` | Build and check the graph, print `plan=OK workers=N`, and exit |
 
 A finite run (`--count`) is lossless and checks every frame in order, and passes only when all of
