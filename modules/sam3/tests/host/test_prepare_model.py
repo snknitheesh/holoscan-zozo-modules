@@ -86,8 +86,9 @@ def fake_python(directory: Path, encoder: bytes = ENCODER, exit_status: int = 0)
         textwrap.dedent(
             f"""\
             #!{sys.executable}
-            import json, pathlib, shutil, struct, sys
+            import json, os, pathlib, shutil, struct, sys
             assert sys.argv[1] == "-c" and "torch.onnx.export" in sys.argv[2], sys.argv[:2]
+            pathlib.Path({str(directory / "cwd.log")!r}).write_text(os.getcwd())
             folder, out, what, prompts_file = sys.argv[3:7]
             folder, out = pathlib.Path(folder), pathlib.Path(out)
             assert (folder / "model.safetensors").read_bytes() == b"model.safetensors"
@@ -217,6 +218,23 @@ class PrepareModelTest(unittest.TestCase):
         self.assertEqual((self.output / "SAM_LICENSE").read_bytes(), b"LICENSE")
         tokens, dim, entries = prepare_model.read_table(self.output / "sam3_prompts.bin")
         self.assertEqual((tokens, dim, list(entries)), (TOKENS, DIM, expected))
+
+    def test_export_runs_in_its_own_folder(self) -> None:
+        # Not in the caller's folder, which `python -c` would search for modules first.
+        status, error = self.run_main()
+        self.assertEqual(status, 0, error)
+        folder = Path((self.root / "cwd.log").read_text())
+        self.assertNotEqual(folder, Path.cwd())
+        self.assertEqual(folder.name, "out")
+        self.assertTrue(folder.parent.name.startswith(".prepare-"), folder)
+
+    def test_relative_interpreter_path(self) -> None:
+        # A path relative to where the tool starts, not to the export's own folder.
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root.parent)
+        self.python = Path(self.root.name) / "python"
+        status, error = self.run_main()
+        self.assertEqual(status, 0, error)
 
     def test_adds_prompts_without_exporting_again(self) -> None:
         self.assertEqual(self.run_main()[0], 0)

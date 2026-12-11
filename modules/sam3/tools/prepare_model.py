@@ -520,7 +520,16 @@ def fetch_checkpoint(
 
 
 def export(python: str, folder: Path, out: Path, what: str, prompts: list[str]) -> None:
-    """Run the export script with the given interpreter."""
+    """Run the export script with the given interpreter, in the export's own folder.
+
+    `python -c` puts the current folder first on the module search path, so a stray `torch.py`
+    or `onnx.py` where the tool was started would be imported instead of the real package.
+    """
+    folder, out = folder.resolve(), out.resolve()
+    # A path to the interpreter, as opposed to a name looked up on PATH, is relative to where
+    # the tool started, not to the folder the export runs in.
+    if os.sep in python or (os.altsep is not None and os.altsep in python):
+        python = str(Path(python).resolve())
     prompts_file = out / "prompts.json"
     prompts_file.write_text(json.dumps(prompts))
     command = [python, "-c", EXPORT_SCRIPT, str(folder), str(out), what, str(prompts_file)]
@@ -530,7 +539,7 @@ def export(python: str, folder: Path, out: Path, what: str, prompts: list[str]) 
         flush=True,
     )
     try:
-        result = subprocess.run(command, check=False)
+        result = subprocess.run(command, check=False, cwd=out)
     except OSError as error:
         raise PreparationError(f"cannot run {python}: {error}") from error
     if result.returncode != 0:
