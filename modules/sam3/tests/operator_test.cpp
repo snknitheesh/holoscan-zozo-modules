@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -49,6 +50,23 @@
 
 namespace holoscan::sam3 {
 namespace {
+
+// A run's failure on one line: SDK 5.1 word-wraps the diagnostics it describes, so a message
+// the tests look for may span lines.
+std::string one_line(const std::string& text) {
+  std::string line;
+  bool space = false;
+  for (const char c : text) {
+    if (std::isspace(static_cast<unsigned char>(c)) != 0) {
+      space = true;
+      continue;
+    }
+    if (space && !line.empty()) line += ' ';
+    space = false;
+    line += c;
+  }
+  return line;
+}
 
 using holoscan::schema::ImageEncoding;
 using holoscan::testing::TensorSnapshot;
@@ -371,7 +389,7 @@ void check_run_fails(const Sam3SegmentationConfig& config, holoscan::schema::Ima
   declare_outputs(h, config);
   const auto result = h.run();
   VERIFY_MSG(!result.ok(), "expected a failure: " + message);
-  VERIFY_MSG(result.describe_failure().find(message) != std::string::npos,
+  VERIFY_MSG(one_line(result.describe_failure()).find(message) != std::string::npos,
              "expected '" + message + "' in: " + result.describe_failure());
 }
 
@@ -599,8 +617,9 @@ void check_overlay() {
   // Unusable instances fail the run, naming the problem.
   const auto fails = [&](const OverlayInputs& in, const std::string& reason) {
     const auto failed = run(in);
-    VERIFY_MSG(!failed.ok() && failed.describe_failure().find(reason) != std::string::npos,
-               reason + ": " + failed.describe_failure());
+    VERIFY_MSG(
+        !failed.ok() && one_line(failed.describe_failure()).find(reason) != std::string::npos,
+        reason + ": " + failed.describe_failure());
   };
   OverlayInputs too_many = usable;
   too_many.count_offset = static_cast<std::int32_t>(capacity);
