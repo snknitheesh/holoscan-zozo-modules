@@ -401,6 +401,36 @@ void check_inputs(Codec codec) {
   }
 }
 
+// Access units in device memory decode as those in host memory do (the decoder copies them to
+// the host).
+void check_device_access_units(Codec codec) {
+  std::vector<holoscan::schema::ImageT> images;
+  for (std::uint32_t i = 0; i < 4; ++i) images.push_back(test_image(640, 480, i));
+  auto inputs = as_input(run_encoder(encoder_config(codec), images));
+  VERIFY(inputs.size() == 4);
+  auto h = strict_test<VideoDecoderOp>(decoder_config());
+  for (auto& input : inputs) {
+    auto copy = input.data->copy_to(DLDevice{kDLCUDA, 0});
+    VERIFY(cudaDeviceSynchronize() == cudaSuccess);
+    if (!copy) return;
+    input.data = std::make_shared<holoscan::Tensor>(std::move(*copy));
+    h.push("bitstream", input);
+  }
+  h.input_source_device("bitstream", holoscan::DeviceId{0});
+  h.output_device("image", holoscan::DeviceId{0});
+  h.capture_snapshot<holoscan::schema::ImageT>("image");
+  const auto result = h.run();
+  VERIFY_MSG(result.ok(), result.describe_failure());
+  if (!result.ok()) return;
+  const auto decoded = result.snapshots<holoscan::schema::ImageT>("image");
+  VERIFY_MSG(decoded.size() == 4, std::to_string(decoded.size()) + " images");
+  for (std::uint32_t i = 0; i < decoded.size(); ++i) {
+    const Bytes pixels = bytes_of(decoded[i].tensor(holoscan::schema::ImageTensorFields::data));
+    const double quality = psnr(render_test_frame(640, 480, i), pixels, 640, 480, 3);
+    VERIFY_MSG(quality > 34.0, "image " + std::to_string(i) + ": PSNR " + std::to_string(quality));
+  }
+}
+
 // A change of size starts a new stream with a keyframe, which the decoder follows; refused when
 // allow_resolution_change is off.
 void check_size_change(Codec codec) {
@@ -874,6 +904,8 @@ int main() {
     const std::string name(codec_name(codec));
     cases.push_back({name + ": round trip, headers, file", [=] { check_round_trip(codec); }});
     cases.push_back({name + ": input encodings and memory", [=] { check_inputs(codec); }});
+    cases.push_back(
+        {name + ": access units in device memory", [=] { check_device_access_units(codec); }});
     cases.push_back({name + ": size change", [=] { check_size_change(codec); }});
     cases.push_back({name + ": empty and undecodable", [=] { check_stream_edges(codec); }});
     cases.push_back(

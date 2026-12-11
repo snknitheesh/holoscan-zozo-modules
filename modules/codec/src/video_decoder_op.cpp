@@ -208,12 +208,6 @@ struct EmitFailed : std::runtime_error {
 }  // namespace
 
 struct VideoDecoderOp::State {
-  struct StreamDestroy {
-    void operator()(cudaStream_t stream) const noexcept {
-      cudaStreamSynchronize(stream);
-      cudaStreamDestroy(stream);
-    }
-  };
   std::atomic<Backend> resolved{Backend::kAuto};
   std::unique_ptr<VideoDecoder> decoder;
   int width{};
@@ -222,7 +216,6 @@ struct VideoDecoderOp::State {
   // frame: frames of a stream with B-frames come out in another order than their access units
   // went in, and the pts need not tell them apart.
   std::map<std::uint64_t, Pending> pending;
-  std::unique_ptr<CUstream_st, StreamDestroy> own_stream;
   // A copy of access units that arrive in device memory.
   std::vector<std::uint8_t> host_copy;
   bool empty_logged{};
@@ -374,7 +367,6 @@ void VideoDecoderOp::stop() {
   state.pending.clear();
   state.held.clear();
   state.spare.clear();
-  state.own_stream.reset();
 }
 
 holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
@@ -409,25 +401,23 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
         invalid("unknown codec " + std::to_string(static_cast<int>(message.codec))));
   }
 
+  // The output is in device memory, so the runtime gives a stream, the only one its images can be
+  // written on.
   cudaStream_t stream = context.cuda_stream().get();
   if (stream == nullptr) {
-    if (!state.own_stream) {
-      cudaStream_t created = nullptr;
-      if (const cudaError_t status = cudaStreamCreateWithFlags(&created, cudaStreamNonBlocking);
-          status != cudaSuccess) {
-        return holoscan::make_unexpected(
-            failure(std::string("cudaStreamCreate: ") + cudaGetErrorString(status)));
-      }
-      state.own_stream.reset(created);
-    }
-    stream = state.own_stream.get();
+    return holoscan::make_unexpected(failure("the runtime gave no CUDA stream"));
   }
   std::span<const std::uint8_t> access_unit;
   if (size != 0) {
     const holoscan::Tensor& tensor = *message.data;
     const DLDevice device = tensor.device();
     const bool on_device = device.device_type == kDLCUDA || device.device_type == kDLCUDAManaged;
-    if (auto ready = tensor.synchronize_for_host(); !ready) {
+    // In device memory, the copy below waits on the stream for the producer; in host memory, the
+    // CPU waits for it.
+    auto ready = on_device && tensor.has_readiness_stream_contract()
+                     ? tensor.synchronize_for_consumer_stream(stream)
+                     : tensor.synchronize_for_host();
+    if (!ready) {
       return holoscan::make_unexpected(std::move(ready).error());
     }
     access_unit = {static_cast<const std::uint8_t*>(tensor.data()), size};
@@ -440,8 +430,10 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
             "host memory to avoid it");
       }
       state.host_copy.resize(size);
-      if (const cudaError_t status =
-              cudaMemcpy(state.host_copy.data(), tensor.data(), size, cudaMemcpyDeviceToHost);
+      // On the stream, after the producer's work; into pageable memory, so the call returns once
+      // the copy is done.
+      if (const cudaError_t status = cudaMemcpyAsync(state.host_copy.data(), tensor.data(), size,
+                                                     cudaMemcpyDeviceToHost, stream);
           status != cudaSuccess) {
         return holoscan::make_unexpected(failure(cudaGetErrorString(status)));
       }
