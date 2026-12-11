@@ -99,6 +99,7 @@ struct Pending {
   std::shared_ptr<holoscan::schema::HeaderT> header;
   int width{};
   int height{};
+  std::int64_t pts{};
   holoscan::SampleMetadata metadata;
 };
 
@@ -207,14 +208,16 @@ struct VideoDecoderOp::State {
   std::unique_ptr<VideoDecoder> decoder;
   int width{};
   int height{};
-  // By pts, which the decoder hands back with each frame: frames of a stream with B-frames come
-  // out in another order than their access units went in. Equal pts go in arrival order.
-  std::multimap<std::int64_t, Pending> pending;
+  // By the access unit's number (VideoDecoder::units()), which the decoder hands back with each
+  // frame: frames of a stream with B-frames come out in another order than their access units
+  // went in, and the pts need not tell them apart.
+  std::map<std::uint64_t, Pending> pending;
   std::unique_ptr<CUstream_st, StreamDestroy> own_stream;
   // A copy of access units that arrive in device memory.
   std::vector<std::uint8_t> host_copy;
   bool empty_logged{};
   bool skip_logged{};
+  bool same_pts_logged{};
   bool device_input_logged{};
   std::uint64_t decoded{};
   std::uint64_t empty{};
@@ -511,7 +514,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
   // Each decoded frame goes straight from the decoder's memory into its output image; one the
   // output has no room for this time is copied out and held for the next compute().
   const DecodedFrameSink sink = [&](const DecodedFrame& frame) {
-    const auto found = state.pending.find(frame.pts);
+    const auto found = state.pending.find(frame.unit);
     if (found == state.pending.end()) {
       throw std::runtime_error("a decoded frame matches no access unit");
     }
@@ -557,10 +560,24 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
         state.height = message.height;
       }
       state.decoder->set_stop_check(stop_check);
-      const auto entry = state.pending.emplace(message.pts, Pending{.header = message.header,
-                                                                    .width = message.width,
-                                                                    .height = message.height,
-                                                                    .metadata = sample->metadata});
+      if (!state.same_pts_logged &&
+          std::any_of(state.pending.begin(), state.pending.end(),
+                      [&](const auto& entry) { return entry.second.pts == message.pts; })) {
+        state.same_pts_logged = true;
+        HOLOSCAN_LOG_WARN(
+            "VideoDecoderOp: access units waiting for their image share the pts {}; a decoder "
+            "that does not say which access unit a frame came from (Jetson Orin's, without "
+            "low_latency) matches frames to access units by pts, so give each its presentation "
+            "time",
+            message.pts);
+      }
+      const auto entry =
+          state.pending.emplace(state.decoder->units(), Pending{.header = message.header,
+                                                                .width = message.width,
+                                                                .height = message.height,
+                                                                .pts = message.pts,
+                                                                .metadata = sample->metadata})
+              .first;
       const std::uint64_t skipped_before = state.decoder->skipped();
       state.decoder->decode(access_unit, message.pts, stream, sink);
       if (state.decoder->skipped() != skipped_before) {

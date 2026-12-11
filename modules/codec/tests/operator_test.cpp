@@ -495,6 +495,16 @@ void check_reordered(Codec codec) {
   check_reordered_images(run_decoder(config, reordered_inputs(codec)));
 }
 
+// The same with every pts 0, as a producer that sets none sends: the decoder says which access
+// unit each frame came from, so each image still has its own header.
+void check_reordered_without_pts(Codec codec) {
+  auto inputs = reordered_inputs(codec);
+  for (auto& input : inputs) input.pts = 0;
+  VideoDecoderConfig config = decoder_config();
+  config.low_latency = false;
+  check_reordered_images(run_decoder(config, inputs));
+}
+
 // With room for 1 image per compute(), the frames the decoder hands out together are copied,
 // held, and emitted first by the next computes (here, after the stream, empty end-of-stream
 // markers): none is lost and the order and headers hold.
@@ -771,6 +781,8 @@ int main() {
     cases.push_back({name + ": empty and undecodable", [=] { check_stream_edges(codec); }});
     cases.push_back(
         {name + ": B-frames, display order, own headers", [=] { check_reordered(codec); }});
+    cases.push_back({name + ": B-frames without pts, own headers",
+                     [=] { check_reordered_without_pts(codec); }});
     cases.push_back({name + ": end of stream", [=] { check_end_of_stream(codec); }});
     cases.push_back(
         {name + ": images beyond one compute's room held", [=] { check_held_images(codec); }});

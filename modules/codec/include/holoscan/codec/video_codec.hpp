@@ -120,6 +120,9 @@ struct DecodedFrame {
   // frame takes the smallest pts still waiting, which is its own when the pts increase in the
   // order the stream shows its frames, as presentation times do.
   std::int64_t pts{};
+  // The access unit this frame was decoded from: the VideoDecoder::units() its decode() was
+  // given. Where the decoder does not say (see pts), the access unit whose pts it took.
+  std::uint64_t unit{};
 };
 
 // Called for each frame a decode() or flush() completes, in display order, with the frame in the
@@ -166,6 +169,9 @@ class VideoDecoder {
   [[nodiscard]] std::vector<DecodedFrame> flush(cudaStream_t stream);
   // Access units given before the first keyframe, which were dropped.
   [[nodiscard]] std::uint64_t skipped() const noexcept;
+  // Access units decode() has taken so far, not counting empty or skipped ones: the number
+  // (DecodedFrame::unit) the next one it takes gets.
+  [[nodiscard]] std::uint64_t units() const noexcept;
   // With low latency, access units whose frame came out of a later call than their own decode()
   // (the v4l2 decoder, when it falls behind: it then stops waiting for each frame until it has
   // caught up).

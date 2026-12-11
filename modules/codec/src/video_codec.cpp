@@ -418,7 +418,9 @@ struct VideoDecoder::Impl {
                                  [](const auto& a, const auto& b) { return a.second < b.second; });
       }
       std::int64_t pts = 0;
+      std::uint64_t unit = id;
       if (found != pts_of.end()) {
+        unit = found->first;
         pts = found->second;
         pts_of.erase(found);
       }
@@ -429,7 +431,8 @@ struct VideoDecoder::Impl {
                                              .width = frame.width,
                                              .height = frame.height,
                                              .format = PixelFormat::kNv12},
-                        .pts = pts});
+                        .pts = pts,
+                        .unit = unit});
     };
     step(backend_sink);
   }
@@ -479,6 +482,7 @@ Codec VideoDecoder::codec() const noexcept { return impl_->codec; }
 Backend VideoDecoder::backend() const noexcept { return impl_->backend; }
 const std::string& VideoDecoder::backend_detail() const noexcept { return impl_->detail; }
 std::uint64_t VideoDecoder::skipped() const noexcept { return impl_->skipped; }
+std::uint64_t VideoDecoder::units() const noexcept { return impl_->next_id; }
 std::uint64_t VideoDecoder::late() const noexcept {
   return impl_->late + (impl_->session ? impl_->session->late() : 0U);
 }
