@@ -24,6 +24,7 @@
 #include <holoscan/codec/bitstream.hpp>
 #include <linux/videodev2.h>              // NOLINT(build/include_order)
 #include <sys/stat.h>                     // NOLINT(build/include_order)
+#include <vpi/Event.h>                    // NOLINT(build/include_order)
 #include <vpi/Image.h>                    // NOLINT(build/include_order)
 #include <vpi/Status.h>                   // NOLINT(build/include_order)
 #include <vpi/Stream.h>                   // NOLINT(build/include_order)
@@ -62,7 +63,10 @@ std::uint32_t coded_format(Codec codec) {
 struct Vpi {
   decltype(&vpiStreamCreate) stream_create{};
   decltype(&vpiStreamDestroy) stream_destroy{};
-  decltype(&vpiStreamSync) stream_sync{};
+  decltype(&vpiEventCreate) event_create{};
+  decltype(&vpiEventDestroy) event_destroy{};
+  decltype(&vpiEventRecord) event_record{};
+  decltype(&vpiEventQuery) event_query{};
   decltype(&vpiImageCreateWrapper) image_create_wrapper{};
   decltype(&vpiImageDestroy) image_destroy{};
   decltype(&vpiImageGetFormat) image_get_format{};
@@ -89,7 +93,10 @@ Vpi load_vpi() {
   }
   const bool bound = bind(handle, "vpiStreamCreate", vpi.stream_create) &&
                      bind(handle, "vpiStreamDestroy", vpi.stream_destroy) &&
-                     bind(handle, "vpiStreamSync", vpi.stream_sync) &&
+                     bind(handle, "vpiEventCreate", vpi.event_create) &&
+                     bind(handle, "vpiEventDestroy", vpi.event_destroy) &&
+                     bind(handle, "vpiEventRecord", vpi.event_record) &&
+                     bind(handle, "vpiEventQuery", vpi.event_query) &&
                      bind(handle, "vpiImageCreateWrapper", vpi.image_create_wrapper) &&
                      bind(handle, "vpiImageDestroy", vpi.image_destroy) &&
                      bind(handle, "vpiImageGetFormat", vpi.image_get_format) &&
@@ -154,6 +161,7 @@ class V4l2Decoder final : public DecoderBackend {
     coded_buffers_ = device_.request_buffers(kCoded, kCodedBuffers, 1);
     device_.stream_on(kCoded);
     check_vpi(vpi().stream_create(VPI_BACKEND_VIC, &vpi_stream_), "vpiStreamCreate");
+    check_vpi(vpi().event_create(VPI_BACKEND_VIC, &vic_done_), "vpiEventCreate");
   }
 
   ~V4l2Decoder() override { release(); }
@@ -281,14 +289,47 @@ class V4l2Decoder final : public DecoderBackend {
     }
   }
 
+  // Waits, at most kEngineTimeout, for the VIC to finish the work queued on vpi_stream_. Not
+  // stoppable: the VIC writes into output_ and reads the frame buffers, which must not be released
+  // while it runs. One that does not finish leaves vic_stuck_ set, and its memory is then never
+  // released.
+  // @throws DeviceTimeout, or std::runtime_error from VPI.
+  void wait_for_vic(const char* what) {
+    check_vpi(vpi().event_record(vic_done_, vpi_stream_), "vpiEventRecord");
+    VPIStatus status = VPI_SUCCESS;
+    const auto done = [&] {
+      VPIEventState state = VPI_EVENT_STATE_NOT_SIGNALED;
+      status = vpi().event_query(vic_done_, &state);
+      return status != VPI_SUCCESS || state == VPI_EVENT_STATE_SIGNALED;
+    };
+    const StopScope vic_finishes(StopCheck{});
+    if (!poll_until(done, kEngineTimeout, what, kSpinTime)) {
+      vic_stuck_ = true;
+      throw_timeout(what, kEngineTimeout);
+    }
+    check_vpi(status, what);
+  }
+
   // Stops the device and releases its buffers, the VPI objects and the output; for the destructor,
-  // and a constructor that fails part way.
+  // and a constructor that fails part way. What a VIC that does not finish may still use (the
+  // frame buffers, the output, the VPI objects) is left as it is.
   void release() noexcept {
     device_.stream_off(kCoded);
-    stop_frames();
     device_.release_buffers(kCoded, coded_buffers_);
-    if (vpi_stream_ != nullptr) {
-      vpi().stream_sync(vpi_stream_);
+    if (vpi_stream_ != nullptr && vic_done_ != nullptr && !vic_stuck_) {
+      try {
+        wait_for_vic("v4l2 decoder: the VIC's last conversion");
+      } catch (...) {
+        vic_stuck_ = true;
+      }
+    }
+    if (vic_stuck_) {
+      return;
+    }
+    stop_frames();
+    if (vic_done_ != nullptr) {
+      vpi().event_destroy(vic_done_);
+      vic_done_ = nullptr;
     }
     if (output_image_ != nullptr) {
       vpi().image_destroy(output_image_);
@@ -322,9 +363,12 @@ class V4l2Decoder final : public DecoderBackend {
     check_vpi(vpi().image_create_wrapper(&data, nullptr, VPI_BACKEND_VIC, &input),
               "wrapping a decoded frame");
     struct Destroy {
+      const V4l2Decoder& decoder;
       VPIImage image;
-      ~Destroy() { vpi().image_destroy(image); }
-    } destroy{input};
+      ~Destroy() {
+        if (!decoder.vic_stuck_) vpi().image_destroy(image);  // Else the VIC may still read it.
+      }
+    } destroy{*this, input};
     std::int32_t width = 0;
     std::int32_t height = 0;
     VPIImageFormat format = 0;
@@ -334,7 +378,7 @@ class V4l2Decoder final : public DecoderBackend {
     check_vpi(vpi().submit_convert_image_format(vpi_stream_, VPI_BACKEND_VIC, input, output_image_,
                                                 nullptr),
               "converting a decoded frame");
-    check_vpi(vpi().stream_sync(vpi_stream_), "vpiStreamSync");
+    wait_for_vic("v4l2 decoder: the VIC converting a frame");
     const Nv12Frame frame{
         .luma = output_,
         .luma_pitch = output_pitch_,
@@ -401,6 +445,9 @@ class V4l2Decoder final : public DecoderBackend {
   std::vector<V4l2Buffer> frame_buffers_;
   std::uint32_t frame_planes_{2};
   VPIStream vpi_stream_{};
+  // Signalled when the VIC has done the work queued on vpi_stream_; whether it ever did not.
+  VPIEvent vic_done_{};
+  bool vic_stuck_{};
   VPIImage output_image_{};
   std::uint8_t* output_{};
   std::size_t output_pitch_{};

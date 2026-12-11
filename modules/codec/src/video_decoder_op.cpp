@@ -28,6 +28,9 @@
 #include <holoscan/logger/logger.hpp>
 #include <holoscan/sensor_io/provenance.hpp>
 
+#include "backend.hpp"
+#include "wait.hpp"
+
 namespace holoscan::codec {
 namespace {
 
@@ -188,6 +191,10 @@ struct CudaFree {
   void operator()(std::uint8_t* memory) const noexcept { cudaFree(memory); }
 };
 
+struct CudaFreeHost {
+  void operator()(std::uint8_t* memory) const noexcept { cudaFreeHost(memory); }
+};
+
 // A decoded frame the output had no room for in its compute(): an NV12 copy, its chroma after its
 // luma at the same pitch, and what its access unit said.
 struct Held {
@@ -216,8 +223,10 @@ struct VideoDecoderOp::State {
   // frame: frames of a stream with B-frames come out in another order than their access units
   // went in, and the pts need not tell them apart.
   std::map<std::uint64_t, Pending> pending;
-  // A copy of access units that arrive in device memory.
-  std::vector<std::uint8_t> host_copy;
+  // A copy of access units that arrive in device memory, in pinned memory so that the CPU can wait
+  // for the copy with a deadline.
+  std::unique_ptr<std::uint8_t, CudaFreeHost> host_copy;
+  std::size_t host_copy_bytes{};
   bool empty_logged{};
   bool skip_logged{};
   bool same_pts_logged{};
@@ -429,15 +438,40 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
             "the host, so each one is copied there and the CPU waits for the copy; send them in "
             "host memory to avoid it");
       }
-      state.host_copy.resize(size);
-      // On the stream, after the producer's work; into pageable memory, so the call returns once
-      // the copy is done.
-      if (const cudaError_t status = cudaMemcpyAsync(state.host_copy.data(), tensor.data(), size,
+      if (state.host_copy_bytes < size) {
+        state.host_copy.reset();  // The last copy into it was waited for.
+        state.host_copy_bytes = 0;
+        void* memory = nullptr;
+        if (const cudaError_t status = cudaMallocHost(&memory, size); status != cudaSuccess) {
+          return holoscan::make_unexpected(failure(cudaGetErrorString(status)));
+        }
+        state.host_copy.reset(static_cast<std::uint8_t*>(memory));
+        state.host_copy_bytes = size;
+      }
+      // On the stream, after the producer's work; the CPU waits for it with a deadline, and the
+      // run's stop ends the wait.
+      if (const cudaError_t status = cudaMemcpyAsync(state.host_copy.get(), tensor.data(), size,
                                                      cudaMemcpyDeviceToHost, stream);
           status != cudaSuccess) {
         return holoscan::make_unexpected(failure(cudaGetErrorString(status)));
       }
-      access_unit = state.host_copy;
+      try {
+        const holoscan::CancellationView cancellation = context.cancellation();
+        const StopCheck stop = [cancellation] { return cancellation.stop_requested(); };
+        const detail::StopScope stop_scope(stop);
+        detail::sync_stream(stream, "VideoDecoderOp: copying the access unit to the host");
+      } catch (const std::exception& error) {
+        // The copy may still write into the buffer: give it up rather than reuse or free it.
+        (void)state.host_copy.release();
+        state.host_copy_bytes = 0;
+        if (dynamic_cast<const WaitCancelled*>(&error) != nullptr) {
+          return {};  // The run is stopping.
+        }
+        return holoscan::make_unexpected(dynamic_cast<const DeviceTimeout*>(&error) != nullptr
+                                             ? timed_out(error.what())
+                                             : failure(error.what()));
+      }
+      access_unit = {state.host_copy.get(), size};
     }
   }
 
@@ -501,6 +535,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
   // Emits held frames, oldest first, while the output has room.
   const auto emit_held = [&]() -> holoscan::expected<void, holoscan::Error> {
     bool any = false;
+    const std::size_t spare_before = state.spare.size();
     while (!state.held.empty() && emitted < limit && !full) {
       Held& next = state.held.front();
       const DecodedFrame frame{
@@ -527,9 +562,20 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       state.held.pop_front();
     }
     if (any) {
-      // The copies are reused, possibly by a compute() on another stream: wait for the reads.
-      if (const cudaError_t status = cudaStreamSynchronize(stream); status != cudaSuccess) {
-        return holoscan::make_unexpected(failure(cudaGetErrorString(status)));
+      // The copies are reused, possibly by a compute() on another stream: wait for the reads, with
+      // a deadline. Not stoppable, as the reads are of the copies' memory.
+      try {
+        const detail::StopScope reads_finish(StopCheck{});
+        detail::sync_stream(stream, "VideoDecoderOp: emitting held images");
+      } catch (const std::exception& error) {
+        // The copies just emitted may still be read: give their memory up rather than reuse it.
+        for (std::size_t i = spare_before; i < state.spare.size(); ++i) {
+          (void)state.spare[i].memory.release();
+        }
+        state.spare.resize(spare_before);
+        return holoscan::make_unexpected(dynamic_cast<const DeviceTimeout*>(&error) != nullptr
+                                             ? timed_out(error.what())
+                                             : failure(error.what()));
       }
     }
     return {};

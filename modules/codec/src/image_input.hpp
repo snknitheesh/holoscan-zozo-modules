@@ -40,11 +40,15 @@ class ImageStaging {
 
   // Copies `host` to the device on `stream` and returns the copy, valid until the next call. The
   // copy has been read from `host` when this returns.
-  // @throws std::runtime_error on a CUDA failure.
+  // @throws DeviceTimeout when the stream does not finish within kEngineTimeout (the copy's
+  // memory is then given up), or std::runtime_error on a CUDA failure.
   [[nodiscard]] DeviceImage to_device(const DeviceImage& host, cudaStream_t stream);
   void release() noexcept;
 
  private:
+  // Waits for `stream`, with a deadline; on any failure gives the copy's memory up.
+  void wait(cudaStream_t stream, const char* what);
+
   std::uint8_t* data_{};
   std::size_t bytes_{};
 };

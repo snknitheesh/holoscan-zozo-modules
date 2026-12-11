@@ -27,7 +27,9 @@
 #include <holoscan/logger/logger.hpp>
 #include <holoscan/sensor_io/provenance.hpp>
 
+#include "backend.hpp"
 #include "image_input.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec {
 namespace {
@@ -62,8 +64,15 @@ schema::VideoCodec to_schema(Codec codec) {
 
 struct VideoEncoderOp::State {
   struct StreamDestroy {
+    // Destroyed once its work is done; a stream that does not finish within its deadline is left
+    // as it is, with whatever it still uses.
     void operator()(cudaStream_t stream) const noexcept {
-      cudaStreamSynchronize(stream);
+      try {
+        const detail::StopScope work_finishes(StopCheck{});
+        detail::sync_stream(stream, "VideoEncoderOp: its stream's last work");
+      } catch (...) {
+        return;
+      }
       cudaStreamDestroy(stream);
     }
   };

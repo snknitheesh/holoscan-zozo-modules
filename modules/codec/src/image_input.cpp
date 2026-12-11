@@ -133,11 +133,22 @@ std::size_t image_bytes(const DeviceImage& image) {
          static_cast<std::size_t>(bytes_per_pixel(image.format));
 }
 
+void ImageStaging::wait(cudaStream_t stream, const char* what) {
+  try {
+    sync_stream(stream, what);
+  } catch (...) {
+    // The stream may still write into the copy: give its memory up rather than reuse or free it.
+    data_ = nullptr;
+    bytes_ = 0;
+    throw;
+  }
+}
+
 DeviceImage ImageStaging::to_device(const DeviceImage& host, cudaStream_t stream) {
   const std::size_t bytes = image_bytes(host);
   if (bytes_ < bytes) {
     // Free only after the stream is done with the old copy.
-    check_cuda(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
+    wait(stream, "staging an image: the last copy");
     release();
     void* memory = nullptr;
     check_cuda(cudaMalloc(&memory, bytes), "cudaMalloc");
@@ -168,8 +179,9 @@ DeviceImage ImageStaging::to_device(const DeviceImage& host, cudaStream_t stream
                           static_cast<std::size_t>(host.height), cudaMemcpyHostToDevice, stream),
         "copying the image to the device");
   }
-  // The host image may be pinned memory its producer reuses once this returns.
-  check_cuda(cudaStreamSynchronize(stream), "cudaStreamSynchronize");
+  // The host image may be pinned memory its producer reuses once this returns. On a timeout the
+  // copy may still read it after this throws: nothing here can keep the producer's memory.
+  wait(stream, "staging an image: copying it to the device");
   return copy;
 }
 

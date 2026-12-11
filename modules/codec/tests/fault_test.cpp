@@ -13,6 +13,7 @@
 // step back.
 
 #include <cuda_runtime_api.h>
+#include <dlfcn.h>
 
 #include <algorithm>
 #include <array>
@@ -166,6 +167,67 @@ class FakeDecoder final : public detail::DecoderBackend {
 };
 
 }  // namespace
+
+// A hung GPU, for this binary's code (the module's sources are built into it): while
+// hung_gpu().hung is set, no stream finishes for cudaStreamQuery, and a wait of this binary's
+// code that cannot be bounded (cudaStreamSynchronize, or a copy into pageable host memory, which
+// returns only once it is done) is counted.
+struct HungGpu {
+  std::atomic<bool> hung{false};
+  std::atomic<int> unbounded_waits{0};
+};
+HungGpu& hung_gpu() {
+  static HungGpu instance;
+  return instance;
+}
+
+template <typename Function>
+Function next_cuda(const char* name) {
+  return reinterpret_cast<Function>(dlsym(RTLD_NEXT, name));
+}
+
+// Whether `caller` is code of this binary (the module's), not of the SDK's libraries, which call
+// these functions too.
+bool from_here(void* caller) {
+  Dl_info own{};
+  Dl_info info{};
+  return dladdr(reinterpret_cast<void*>(&hung_gpu), &own) != 0 && dladdr(caller, &info) != 0 &&
+         own.dli_fbase == info.dli_fbase;
+}
+
+}  // namespace holoscan::codec
+
+extern "C" cudaError_t cudaStreamQuery(cudaStream_t stream) {
+  static const auto real =
+      holoscan::codec::next_cuda<cudaError_t (*)(cudaStream_t)>("cudaStreamQuery");
+  return holoscan::codec::hung_gpu().hung ? cudaErrorNotReady : real(stream);
+}
+
+extern "C" cudaError_t cudaStreamSynchronize(cudaStream_t stream) {
+  static const auto real =
+      holoscan::codec::next_cuda<cudaError_t (*)(cudaStream_t)>("cudaStreamSynchronize");
+  if (holoscan::codec::hung_gpu().hung && holoscan::codec::from_here(__builtin_return_address(0))) {
+    ++holoscan::codec::hung_gpu().unbounded_waits;
+  }
+  return real(stream);
+}
+
+extern "C" cudaError_t cudaMemcpyAsync(void* dst, const void* src, size_t count,
+                                       cudaMemcpyKind kind, cudaStream_t stream) {
+  using Copy = cudaError_t (*)(void*, const void*, size_t, cudaMemcpyKind, cudaStream_t);
+  static const auto real = holoscan::codec::next_cuda<Copy>("cudaMemcpyAsync");
+  if (holoscan::codec::hung_gpu().hung && kind == cudaMemcpyDeviceToHost &&
+      holoscan::codec::from_here(__builtin_return_address(0))) {
+    cudaPointerAttributes attributes{};
+    if (cudaPointerGetAttributes(&attributes, dst) == cudaSuccess &&
+        attributes.type == cudaMemoryTypeUnregistered) {
+      ++holoscan::codec::hung_gpu().unbounded_waits;
+    }
+  }
+  return real(dst, src, count, kind, stream);
+}
+
+namespace holoscan::codec {
 
 // The hardware backends, replaced: nvcodec is a fake, and so is v4l2 when it is present.
 namespace detail {
@@ -495,6 +557,42 @@ void check_operator_timeouts() {
              decoded.describe_failure());
 }
 
+// On a GPU that does not finish its work, the operators' own waits for their streams end at their
+// deadline with kTimeout: none waits without one.
+void check_operator_stream_waits() {
+  reset_fakes();
+  hung_gpu().unbounded_waits = 0;
+  auto encoder = holoscan::testing::create_operator_test<VideoEncoderOp>(encoder_config());
+  encoder.push("image", image_message());  // In host memory: copied to the device first.
+  encoder.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
+  hung_gpu().hung = true;
+  const auto encoded = encoder.run();
+  hung_gpu().hung = false;
+  VERIFY_MSG(!encoded.ok() && encoded.describe_failure().find("kTimeout") != std::string::npos,
+             encoded.describe_failure());
+  VERIFY_MSG(hung_gpu().unbounded_waits == 0,
+             std::to_string(hung_gpu().unbounded_waits) + " waits without a deadline");
+
+  hung_gpu().unbounded_waits = 0;
+  auto decoder = holoscan::testing::create_operator_test<VideoDecoderOp>(decoder_config());
+  schema::EncodedVideoFrameT unit = unit_message();
+  auto copy = unit.data->copy_to(DLDevice{kDLCUDA, 0});
+  VERIFY(copy && cudaDeviceSynchronize() == cudaSuccess);
+  if (!copy) return;
+  unit.data = std::make_shared<holoscan::Tensor>(std::move(*copy));
+  decoder.push("bitstream", unit);  // In device memory: copied to the host first.
+  decoder.input_source_device("bitstream", holoscan::DeviceId{0});
+  decoder.output_device("image", holoscan::DeviceId{0});
+  decoder.capture_snapshot<holoscan::schema::ImageT>("image");
+  hung_gpu().hung = true;
+  const auto decoded = decoder.run();
+  hung_gpu().hung = false;
+  VERIFY_MSG(!decoded.ok() && decoded.describe_failure().find("kTimeout") != std::string::npos,
+             decoded.describe_failure());
+  VERIFY_MSG(hung_gpu().unbounded_waits == 0,
+             std::to_string(hung_gpu().unbounded_waits) + " waits without a deadline");
+}
+
 // A run that stops while the hardware is waited for stops at once, without a failure from the
 // operator: its wait gives up.
 void check_operator_stops() {
@@ -572,6 +670,7 @@ int main(int argc, char** argv) {
       {"a hidden RASL picture leaves no pts behind", check_rasl_after_cra},
       {"the image reader refuses malformed tensors", check_image_reader},
       {"the operators report a timeout as kTimeout", check_operator_timeouts},
+      {"the operators bound their own stream waits", check_operator_stream_waits},
       {"a stopping run ends the encoder's wait", check_operator_stops},
   });
 }
