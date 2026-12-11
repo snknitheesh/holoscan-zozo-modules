@@ -48,8 +48,10 @@ struct BackendStatus {
 };
 
 // Each backend's status for encoding (or, for the decoder, decoding) `codec`, in the order
-// Backend::kAuto tries them: kNvcodec, then kV4l2. Probing loads the libraries and opens the
-// device once, and the result is kept: later calls do not probe again.
+// Backend::kAuto tries them: kNvcodec, then kV4l2. Probing loads the libraries, opens the device,
+// and checks that the backend works: one 160x160 keyframe encoded and decoded within 2 s. A hung
+// video engine fails that check, and the backend is unavailable, its detail saying so. Probing
+// happens once per codec, and the result is kept: later calls do not probe again.
 [[nodiscard]] std::vector<BackendStatus> probe_encoder_backends(Codec codec);
 [[nodiscard]] std::vector<BackendStatus> probe_decoder_backends(Codec codec);
 

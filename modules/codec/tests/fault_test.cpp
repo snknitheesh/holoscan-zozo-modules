@@ -4,9 +4,11 @@
 // VideoEncoder, VideoDecoder and their operators over fake backends that fail on demand, as a
 // hung video engine would: a wait that times out is a DeviceTimeout, after which the session is
 // dropped and the next frame starts a new one; a wait gives up when the caller's stop check asks;
-// the operators report a timeout as ErrorCode::kTimeout and a stopping run as no failure. The
-// fakes replace the hardware backends at link time (this binary builds the module's front end
-// from its sources, without them); they need a GPU only for the color conversion.
+// the operators report a timeout as ErrorCode::kTimeout and a stopping run as no failure. With
+// the argument `hung`, nvcodec's engine hangs from the start: its start-up check reports it
+// unavailable within seconds, saying why, and auto picks v4l2. The fakes replace the hardware
+// backends at link time (this binary builds the module's front end from its sources, without
+// them); they need a GPU only for the color conversion.
 
 #include <cuda_runtime_api.h>
 
@@ -19,6 +21,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -52,6 +55,9 @@ struct Fakes {
   std::atomic<Behavior> decode{Behavior::kWorks};
   std::atomic<int> encoders{0};
   std::atomic<int> decoders{0};
+  // nvcodec's engine never answers, as after a wedge; a v4l2 backend exists and works.
+  std::atomic<bool> nvcodec_hung{false};
+  std::atomic<bool> v4l2{false};
 };
 Fakes& fakes() {
   static Fakes instance;
@@ -76,12 +82,18 @@ void behave(Behavior behavior, const char* what) {
 
 class FakeEncoder final : public detail::EncoderBackend {
  public:
-  FakeEncoder() { ++fakes().encoders; }
+  explicit FakeEncoder(Backend backend) : backend_(backend) { ++fakes().encoders; }
   std::vector<std::uint8_t> encode(const detail::Nv12Frame& /*frame*/, bool keyframe,
                                    cudaStream_t /*stream*/) override {
+    if (backend_ == Backend::kNvcodec && fakes().nvcodec_hung) {
+      std::this_thread::sleep_for(std::chrono::seconds{30});  // Not even stoppable.
+    }
     behave(fakes().encode, "fake encoder");
     return keyframe ? kKeyframe : kInterframe;
   }
+
+ private:
+  Backend backend_;
 };
 
 class FakeDecoder final : public detail::DecoderBackend {
@@ -116,26 +128,28 @@ class FakeDecoder final : public detail::DecoderBackend {
 
 }  // namespace
 
-// The hardware backends, replaced: nvcodec is the fake, v4l2 is missing.
+// The hardware backends, replaced: nvcodec is a fake, and so is v4l2 when it is present.
 namespace detail {
 
 Probe probe_nvcodec_encoder(Codec /*codec*/) { return {.available = true, .detail = "fake"}; }
 Probe probe_nvcodec_decoder(Codec /*codec*/) { return {.available = true, .detail = "fake"}; }
 std::unique_ptr<EncoderBackend> create_nvcodec_encoder(const EncoderSettings& /*settings*/,
                                                        int /*width*/, int /*height*/) {
-  return std::make_unique<FakeEncoder>();
+  return std::make_unique<FakeEncoder>(Backend::kNvcodec);
 }
 std::unique_ptr<DecoderBackend> create_nvcodec_decoder(Codec /*codec*/, bool /*low_latency*/) {
   return std::make_unique<FakeDecoder>();
 }
-Probe probe_v4l2_encoder(Codec /*codec*/) { return {.available = false, .detail = "missing"}; }
-Probe probe_v4l2_decoder(Codec /*codec*/) { return {.available = false, .detail = "missing"}; }
+Probe probe_v4l2_encoder(Codec /*codec*/) {
+  return {.available = fakes().v4l2, .detail = fakes().v4l2 ? "fake" : "missing"};
+}
+Probe probe_v4l2_decoder(Codec codec) { return probe_v4l2_encoder(codec); }
 std::unique_ptr<EncoderBackend> create_v4l2_encoder(const EncoderSettings& /*settings*/,
                                                     int /*width*/, int /*height*/) {
-  throw std::runtime_error("v4l2 is missing");
+  return std::make_unique<FakeEncoder>(Backend::kV4l2);
 }
 std::unique_ptr<DecoderBackend> create_v4l2_decoder(Codec /*codec*/, bool /*low_latency*/) {
-  throw std::runtime_error("v4l2 is missing");
+  return std::make_unique<FakeDecoder>();
 }
 
 }  // namespace detail
@@ -323,15 +337,53 @@ void check_operator_stops() {
              result.describe_failure());
 }
 
+// A hung nvcodec engine fails its start-up check within seconds, saying so, and auto falls
+// through to v4l2; nvcodec chosen outright fails with the same reason.
+void check_hung_engine() {
+  const auto start = std::chrono::steady_clock::now();
+  const auto encoders = probe_encoder_backends(Codec::kH264);
+  const auto took = std::chrono::steady_clock::now() - start;
+  VERIFY_MSG(took < std::chrono::seconds{5},
+             "probing took " +
+                 std::to_string(std::chrono::duration_cast<std::chrono::seconds>(took).count()) +
+                 " s");
+  VERIFY(encoders.size() == 2 && !encoders[0].available && encoders[1].available);
+  VERIFY_MSG(encoders[0].detail.find("may be hung") != std::string::npos &&
+                 encoders[0].detail.find("reboot") != std::string::npos,
+             encoders[0].detail);
+  const auto decoders = probe_decoder_backends(Codec::kH264);
+  VERIFY(decoders.size() == 2 && !decoders[0].available && decoders[1].available);
+  EncoderSettings automatic;
+  automatic.backend = Backend::kAuto;
+  VERIFY(VideoEncoder(automatic).backend() == Backend::kV4l2);
+  VERIFY(VideoDecoder(Codec::kH264, Backend::kAuto).backend() == Backend::kV4l2);
+  bool said_why = false;
+  try {
+    (void)VideoEncoder(settings());
+  } catch (const std::runtime_error& error) {
+    said_why = std::string(error.what()).find("may be hung") != std::string::npos;
+  }
+  VERIFY(said_why);
+}
+
 }  // namespace
 }  // namespace holoscan::codec
 
-int main() {
+int main(int argc, char** argv) {
   using namespace holoscan::codec;  // NOLINT(build/namespaces)
   int devices = 0;
   if (cudaGetDeviceCount(&devices) != cudaSuccess || devices == 0) {
     std::cout << "SKIPPED: no CUDA device\n";
     return test::kSkipped;
+  }
+  if (argc > 1 && std::string(argv[1]) == "hung") {
+    fakes().nvcodec_hung = true;
+    fakes().v4l2 = true;
+    return test::run({{"a hung engine fails its start-up check", check_hung_engine}});
+  }
+  // Probed (and checked) once, before the cases count sessions.
+  for (const Codec codec : {Codec::kH264, Codec::kH265}) {
+    (void)probe_encoder_backends(codec);
   }
   return test::run({
       {"a timeout drops the encoder's session", check_encoder_timeout},

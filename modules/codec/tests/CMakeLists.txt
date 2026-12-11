@@ -47,6 +47,7 @@ target_link_libraries(
 
 add_test(NAME codec_round_trip COMMAND codec_test)
 add_test(NAME codec_faults COMMAND codec_fault_test)
+add_test(NAME codec_faults_hung_engine COMMAND codec_fault_test hung)
 add_test(NAME codec_operators COMMAND codec_operator_test)
 add_test(NAME codec_real_data COMMAND codec_real_data_test)
 set_tests_properties(
@@ -54,6 +55,7 @@ set_tests_properties(
   codec_operators
   codec_real_data
   codec_faults
+  codec_faults_hung_engine
   PROPERTIES LABELS "codec;gpu" TIMEOUT 900 SKIP_RETURN_CODE 77
 )
 

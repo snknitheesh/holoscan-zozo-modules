@@ -141,6 +141,22 @@ whose GPU driver has no `libnvcuvid`. `probe_encoder_backends()` and `probe_deco
 list each backend's status and reason; an operator whose backend is unavailable fails the run at
 startup with that reason.
 
+### A hung video engine
+
+A video engine that stops answering is reset only by a reboot: user space cannot reset it. The
+module turns that into a clear, fast failure:
+
+- **At startup**, probing checks each backend by encoding and decoding one 160x160 keyframe within
+  2 s. A backend that fails is unavailable, with
+  `start-up check failed: the video engine did not encode and decode a 160x160 test frame within
+  2 s and may be hung; rebooting the system (on a Jetson, the board) resets it`, and `kAuto` moves
+  on to the next backend that works, if there is one.
+- **While running**, every wait for the hardware has a deadline (5 s for one frame on `kNvcodec`,
+  2 to 3 s on `kV4l2`). A wait that passes it throws `DeviceTimeout`, which the operators report as
+  `ErrorCode::kTimeout`; after it, or any other failure, `VideoEncoder` and `VideoDecoder` drop
+  their session, and the next frame starts a new stream. The waits also end when the run stops
+  (the operators pass the run's cancellation to `set_stop_check()`).
+
 - **In a container**, the NVIDIA Container Toolkit mounts `libnvidia-encode` and `libnvcuvid` only
   when `NVIDIA_DRIVER_CAPABILITIES` includes `video` (or is `all`, as in the repository's CI
   image), and the Jetson devices with `--runtime nvidia` (the CI runs Jetson containers with
@@ -297,7 +313,8 @@ on Jetson Orin.
 | `codec_round_trip` | GPU with NVENC/NVDEC, or Jetson Orin | On every available backend, for H.264 and H.265: PSNR per rate-control setting (the table above); parameter sets on every keyframe and keyframes exactly every GOP; every frame back once, in order, with its pts, each one access unit after the next in low-latency mode; odd sizes cropped back; a size change in one decoder; access units before the first keyframe and empty ones; the smallest size; streams with B-frames, every frame in display order with its own pts; frames handed to a sink without copies, an exception from the sink, and `end_stream()`; rejected settings |
 | `codec_operators` | The same | Both operators through the SDK's operator test harness: every input encoding in host and device memory, headers, frame ids and pts carried, keyframes, the raw file, RGB8, BGRA8 and NV12 output, an odd size, a size change (a new stream, or refused), empty and undecodable access units, streams with B-frames (each image with its own header), `frames_per_stream` and `end_of_stream` (every held frame handed out), no capture time made up, a backend that cannot run failing at startup, bad configuration |
 | `codec_real_data` | The same, and `HOLOSCAN_TEST_DATA` | The local recordings' RGB frames (`stereo-camera/<recording>/index.csv` and `rgb/`): every frame back with its own pts, at a mean PSNR of 37 dB or more with H.264 VBR at 8 Mbit/s, 35.5 dB with H.265 at QP 25, and 33.5 dB with H.264 CBR at 2 Mbit/s (measured on the RTX 5090: 39.9 to 42.4, 38.1 to 39.3, and 36.3 to 38.5 dB). Skipped when the variable is unset |
-| `codec_host` | Nothing | The Annex-B reader on hand-made H.264 and H.265 streams, recovery point SEI messages, settings and their names, the test video and PSNR; also built on its own from `tests/host/` by the hosted CI job |
+| `codec_faults`, `codec_faults_hung_engine` | A GPU | The encoder, the decoder and both operators over fake backends: a timeout is a `DeviceTimeout` (`kTimeout` from the operators) and drops the session, a stop check ends a wait, a stopping run ends at once; a hung engine fails the start-up check within seconds, saying so, and `kAuto` picks the other backend |
+| `codec_host` | Nothing | The Annex-B reader on hand-made H.264 and H.265 streams, recovery point SEI messages, settings and their names, the test video and PSNR, the waits' deadline and stop check; also built on its own from `tests/host/` by the hosted CI job |
 
 [`tests/installed_consumer/`](tests/installed_consumer/) is a separate project that uses the
 installed package: it runs a graph on one worker (test video frames, `VideoEncoderOp`,

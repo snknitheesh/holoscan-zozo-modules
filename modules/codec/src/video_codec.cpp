@@ -6,8 +6,10 @@
 #include <cuda_runtime_api.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <exception>
+#include <future>
 #include <functional>
 #include <map>
 #include <memory>
@@ -16,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -95,38 +98,133 @@ struct PitchedBuffer {
   }
 };
 
-// probe_*_backends(), once per direction and codec.
-std::vector<BackendStatus> probe_cached(bool encoder, Codec codec) {
+// The start-up check of a backend: one small keyframe encoded and decoded within kSelfTestTimeout.
+// A video engine that hangs fails it, so the backend is reported unavailable, with why, before a
+// graph runs, rather than timing out on the first frame.
+constexpr int kSelfTestSide = 160;
+constexpr std::chrono::seconds kSelfTestTimeout{2};
+
+// Encodes a gray keyframe on `backend` and, with `decode`, decodes it there: empty when that
+// worked, otherwise why not. Runs on `device`.
+std::string run_self_test(Backend backend, Codec codec, bool decode, int device) {
+  try {
+    check_cuda(cudaSetDevice(device), "cudaSetDevice");
+    PitchedBuffer nv12;
+    nv12.reserve(kSelfTestSide, kSelfTestSide * 3 / 2);
+    check_cuda(cudaMemset2D(nv12.data, nv12.pitch, 128, kSelfTestSide, kSelfTestSide * 3 / 2),
+               "cudaMemset2D");
+    check_cuda(cudaDeviceSynchronize(), "cudaDeviceSynchronize");
+    EncoderSettings settings;
+    settings.codec = codec;
+    settings.backend = backend;
+    settings.rate_control = RateControl::kConstQp;
+    std::vector<std::uint8_t> access_unit;
+    {
+      auto encoder = backend == Backend::kNvcodec
+                         ? detail::create_nvcodec_encoder(settings, kSelfTestSide, kSelfTestSide)
+                         : detail::create_v4l2_encoder(settings, kSelfTestSide, kSelfTestSide);
+      access_unit = encoder->encode(
+          detail::Nv12Frame{.luma = nv12.data,
+                            .luma_pitch = nv12.pitch,
+                            .chroma = nv12.data + nv12.pitch * kSelfTestSide,
+                            .chroma_pitch = nv12.pitch,
+                            .width = kSelfTestSide,
+                            .height = kSelfTestSide},
+          true, nullptr);
+    }
+    if (access_unit.empty()) {
+      return "the test frame encoded to nothing";
+    }
+    if (!decode) {
+      return {};
+    }
+    auto decoder = backend == Backend::kNvcodec ? detail::create_nvcodec_decoder(codec, true)
+                                                : detail::create_v4l2_decoder(codec, true);
+    int frames = 0;
+    const detail::FrameSink count = [&frames](const detail::Nv12Frame&, std::uint64_t) {
+      ++frames;
+    };
+    decoder->decode(access_unit, 0, nullptr, count);
+    decoder->flush(nullptr, count);
+    return frames > 0 ? std::string() : "the test frame decoded to nothing";
+  } catch (const std::exception& error) {
+    return error.what();
+  }
+}
+
+// run_self_test() on a thread of its own, given kSelfTestTimeout: one that does not finish is
+// left to finish (or hang) on its own.
+std::string self_test(Backend backend, Codec codec, bool decode) {
+  const int device = detail::current_device();
+  auto result = std::make_shared<std::promise<std::string>>();
+  std::future<std::string> outcome = result->get_future();
+  std::thread([=] { result->set_value(run_self_test(backend, codec, decode, device)); }).detach();
+  if (outcome.wait_for(kSelfTestTimeout) != std::future_status::ready) {
+    return "the video engine did not " + std::string(decode ? "encode and decode" : "encode") +
+           " a " + std::to_string(kSelfTestSide) + "x" + std::to_string(kSelfTestSide) +
+           " test frame within " + std::to_string(kSelfTestTimeout.count()) +
+           " s and may be hung; rebooting the system (on a Jetson, the board) resets it";
+  }
+  return outcome.get();
+}
+
+// One backend's encoder and decoder probes, failed together when its start-up check fails.
+void check_backend(Backend backend, Codec codec, detail::Probe& encoder, detail::Probe& decoder) {
+  if (!encoder.available) {
+    return;  // A decoder alone has no keyframe to check with.
+  }
+  if (const std::string failed = self_test(backend, codec, decoder.available); !failed.empty()) {
+    const std::string why = "start-up check failed: " + failed;
+    encoder = {.available = false, .detail = why};
+    if (decoder.available) decoder = {.available = false, .detail = why};
+  }
+}
+
+struct CodecStatuses {
+  std::vector<BackendStatus> encoder;
+  std::vector<BackendStatus> decoder;
+};
+
+// The backends' statuses for `codec`, both directions, probed and checked once. The cache is per
+// codec, not per CUDA device: every GPU in a process is taken to have the same video engines.
+CodecStatuses probe_cached(Codec codec) {
   static std::mutex mutex;
-  static std::map<std::pair<bool, Codec>, std::vector<BackendStatus>> cache;
+  static std::map<Codec, CodecStatuses> cache;
   const std::scoped_lock lock(mutex);
-  const auto key = std::make_pair(encoder, codec);
-  if (const auto found = cache.find(key); found != cache.end()) {
+  if (const auto found = cache.find(codec); found != cache.end()) {
     return found->second;
   }
-  const detail::Probe nvcodec =
-      encoder ? detail::probe_nvcodec_encoder(codec) : detail::probe_nvcodec_decoder(codec);
-  detail::Probe v4l2;
-  if (nvcodec.available) {
-    // Where the Video Codec SDK works (Jetson Thor), NVIDIA's V4L2 codec devices are a layer over
-    // it with other buffer semantics, which this backend does not drive: use nvcodec directly.
-    v4l2.detail = "the Video Codec SDK works here, so the nvcodec backend is used instead";
-  } else {
-    v4l2 = encoder ? detail::probe_v4l2_encoder(codec) : detail::probe_v4l2_decoder(codec);
-  }
-  std::vector<BackendStatus> statuses{
-      {.backend = Backend::kNvcodec, .available = nvcodec.available, .detail = nvcodec.detail},
-      {.backend = Backend::kV4l2, .available = v4l2.available, .detail = v4l2.detail},
+  detail::Probe nvenc = detail::probe_nvcodec_encoder(codec);
+  detail::Probe nvdec = detail::probe_nvcodec_decoder(codec);
+  check_backend(Backend::kNvcodec, codec, nvenc, nvdec);
+  // Where the Video Codec SDK works (Jetson Thor), NVIDIA's V4L2 codec devices are a layer over it
+  // with other buffer semantics, which this backend does not drive: use nvcodec directly.
+  const auto v4l2_probe = [&](const detail::Probe& nvcodec, detail::Probe (*probe)(Codec)) {
+    return nvcodec.available
+               ? detail::Probe{.detail =
+                                   "the Video Codec SDK works here, so the nvcodec backend is used "
+                                   "instead"}
+               : probe(codec);
   };
-  cache.emplace(key, statuses);
-  return statuses;
+  detail::Probe v4l2_encoder = v4l2_probe(nvenc, &detail::probe_v4l2_encoder);
+  detail::Probe v4l2_decoder = v4l2_probe(nvdec, &detail::probe_v4l2_decoder);
+  check_backend(Backend::kV4l2, codec, v4l2_encoder, v4l2_decoder);
+  const auto statuses = [](const detail::Probe& nvcodec, const detail::Probe& v4l2) {
+    return std::vector<BackendStatus>{
+        {.backend = Backend::kNvcodec, .available = nvcodec.available, .detail = nvcodec.detail},
+        {.backend = Backend::kV4l2, .available = v4l2.available, .detail = v4l2.detail},
+    };
+  };
+  return cache.emplace(codec, CodecStatuses{statuses(nvenc, v4l2_encoder), statuses(nvdec, v4l2_decoder)})
+      .first->second;
 }
 
 // The configured backend if it is available, or for kAuto the first available one, and what it
 // runs on.
 // @throws std::runtime_error naming why none is.
 std::pair<Backend, std::string> choose_backend(bool encoder, Codec codec, Backend wanted) {
-  const std::vector<BackendStatus> statuses = probe_cached(encoder, codec);
+  const CodecStatuses cached = probe_cached(codec);
+  const std::vector<BackendStatus>& statuses = encoder ? cached.encoder : cached.decoder;
   std::string reasons;
   std::string others;
   for (const BackendStatus& status : statuses) {
@@ -174,10 +272,12 @@ void check_image(const DeviceImage& image) {
 
 }  // namespace
 
-std::vector<BackendStatus> probe_encoder_backends(Codec codec) { return probe_cached(true, codec); }
+std::vector<BackendStatus> probe_encoder_backends(Codec codec) {
+  return probe_cached(codec).encoder;
+}
 
 std::vector<BackendStatus> probe_decoder_backends(Codec codec) {
-  return probe_cached(false, codec);
+  return probe_cached(codec).decoder;
 }
 
 struct VideoEncoder::Impl {
