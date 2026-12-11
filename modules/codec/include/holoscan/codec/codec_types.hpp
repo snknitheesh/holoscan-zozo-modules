@@ -7,11 +7,31 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
 namespace holoscan::codec {
+
+// The hardware did not finish a frame within its deadline: the video engine may be hung. The
+// encoder or decoder dropped its session; a decoder then needs a keyframe. A hung engine is reset
+// only by rebooting the system (on a Jetson, the board).
+class DeviceTimeout : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
+// A wait inside the encoder or decoder gave up because its stop check (set_stop_check()) asked
+// it to. The session was dropped, as after any other failure.
+class WaitCancelled : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
+// Returns true once the caller wants the encoder's or decoder's waits to stop.
+using StopCheck = std::function<bool()>;
 
 enum class Codec : std::uint8_t {
   kH264,  // H.264 / AVC

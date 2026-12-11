@@ -113,4 +113,10 @@ int current_device();
 // "<what>: <cudaGetErrorString>" as a runtime_error, unless `status` is cudaSuccess.
 void check_cuda(cudaError_t status, std::string_view what);
 
+// Waits for the work queued on `stream`, polling, stoppable, and at most kEngineTimeout
+// (wait.hpp): a stream that also carries a video engine's work does not finish when the engine
+// hangs.
+// @throws DeviceTimeout, WaitCancelled, or std::runtime_error for a CUDA error.
+void sync_stream(cudaStream_t stream, std::string_view what);
+
 }  // namespace holoscan::codec::detail

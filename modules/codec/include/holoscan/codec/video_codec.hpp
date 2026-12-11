@@ -88,13 +88,21 @@ class VideoEncoder {
   // The image is read on `stream` (after whatever is queued on it), and is no longer needed when
   // this returns. The CPU waits once, for the access unit (see the README's "CPU waits and
   // copies per frame").
+  // After any other failure the hardware session is dropped, and the next image starts a new
+  // stream.
   // @throws std::invalid_argument for an image the encoder cannot take (format, size).
-  // @throws std::runtime_error on a hardware or driver failure.
+  // @throws DeviceTimeout when the hardware does not finish the frame within its deadline.
+  // @throws WaitCancelled when the stop check asks to stop while it waits.
+  // @throws std::runtime_error on another hardware or driver failure.
   [[nodiscard]] EncodedFrame encode(const DeviceImage& image, std::int64_t pts,
                                     cudaStream_t stream);
   // Ends the stream: the next encode() starts a new one, with an IDR keyframe and its parameter
   // sets, numbered 0, as after a change of size. Cheap: the hardware session is kept.
   void end_stream() noexcept;
+  // Makes encode()'s waits for the hardware give up, throwing WaitCancelled, once `check`
+  // returns true; checked often, on the thread that calls encode(). Empty (the default): they
+  // wait until the deadline.
+  void set_stop_check(StopCheck check);
 
  private:
   struct Impl;
@@ -136,8 +144,12 @@ class VideoDecoder {
 
   // Decodes one access unit and hands `sink` the frames it completed, in display order. Access
   // units before the first keyframe cannot be decoded and give nothing; so does an empty one. An
-  // exception from `sink` stops the decoding and comes out of this call.
-  // @throws std::runtime_error on a hardware or driver failure.
+  // exception from `sink` stops the decoding and comes out of this call. After any exception the
+  // hardware session is dropped with the frames it held, and the next access unit must be a
+  // keyframe.
+  // @throws DeviceTimeout when the hardware does not finish within its deadline.
+  // @throws WaitCancelled when the stop check asks to stop while it waits.
+  // @throws std::runtime_error on another hardware or driver failure.
   void decode(std::span<const std::uint8_t> access_unit, std::int64_t pts, cudaStream_t stream,
               const DecodedFrameSink& sink);
   // Ends the stream: hands `sink` every frame the decoder still holds. The next access unit must
@@ -152,6 +164,8 @@ class VideoDecoder {
   [[nodiscard]] std::vector<DecodedFrame> flush(cudaStream_t stream);
   // Access units given before the first keyframe, which were dropped.
   [[nodiscard]] std::uint64_t skipped() const noexcept;
+  // As VideoEncoder::set_stop_check(), for decode() and flush().
+  void set_stop_check(StopCheck check);
 
  private:
   struct Impl;

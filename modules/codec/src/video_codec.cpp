@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <functional>
 #include <map>
 #include <memory>
@@ -22,6 +23,7 @@
 #include <holoscan/codec/bitstream.hpp>
 
 #include "backend.hpp"
+#include "wait.hpp"
 
 namespace holoscan::codec {
 namespace detail {
@@ -30,6 +32,18 @@ void check_cuda(cudaError_t status, std::string_view what) {
   if (status != cudaSuccess) {
     throw std::runtime_error(std::string(what) + ": " + cudaGetErrorString(status));
   }
+}
+
+void sync_stream(cudaStream_t stream, std::string_view what) {
+  cudaError_t status = cudaSuccess;
+  const auto done = [&] {
+    status = cudaStreamQuery(stream);
+    return status != cudaErrorNotReady;
+  };
+  if (!poll_until(done, kEngineTimeout, what, kSpinTime)) {
+    throw_timeout(what, kEngineTimeout);
+  }
+  check_cuda(status, what);
 }
 
 int current_device() {
@@ -178,6 +192,7 @@ struct VideoEncoder::Impl {
   std::uint64_t index{};
   // The latest parameter sets, for a keyframe that comes without them.
   std::vector<std::uint8_t> parameter_sets;
+  StopCheck stop_check;
 };
 
 VideoEncoder::VideoEncoder(EncoderSettings settings) : impl_(std::make_unique<Impl>()) {
@@ -195,6 +210,17 @@ const std::string& VideoEncoder::backend_detail() const noexcept { return impl_-
 EncodedFrame VideoEncoder::encode(const DeviceImage& image, std::int64_t pts, cudaStream_t stream) {
   check_image(image);
   Impl& impl = *impl_;
+  const detail::StopScope stop_scope(impl.stop_check);
+  // A session that failed (or timed out) is not trusted again: the next frame starts a new one.
+  struct DropOnFailure {
+    Impl& impl;
+    int exceptions = std::uncaught_exceptions();
+    ~DropOnFailure() {
+      if (std::uncaught_exceptions() > exceptions) {
+        impl.session.reset();
+      }
+    }
+  } drop_on_failure{impl};
   // 4:2:0 needs even sides: an odd one is encoded one larger, its last row or column repeated.
   const int width = (image.width + 1) & ~1;
   const int height = (image.height + 1) & ~1;
@@ -240,6 +266,8 @@ EncodedFrame VideoEncoder::encode(const DeviceImage& image, std::int64_t pts, cu
                       .height = image.height};
 }
 
+void VideoEncoder::set_stop_check(StopCheck check) { impl_->stop_check = std::move(check); }
+
 void VideoEncoder::end_stream() noexcept {
   impl_->index = 0;
   if (impl_->backend == Backend::kV4l2) {
@@ -264,6 +292,13 @@ struct VideoDecoder::Impl {
   std::uint64_t skipped{};
   // The copies the vector-returning decode() and flush() hand out, and their memory.
   std::vector<PitchedBuffer> pool;
+  StopCheck stop_check;
+
+  // Drops the session, and what it held.
+  void end_session() {
+    session.reset();
+    pts_of.clear();
+  }
 
   // Runs `step` with a backend sink that hands each frame to `sink` with the pts of its own
   // access unit. The backends tag access units with ids in decode order; a stream with B-frames
@@ -341,6 +376,7 @@ Codec VideoDecoder::codec() const noexcept { return impl_->codec; }
 Backend VideoDecoder::backend() const noexcept { return impl_->backend; }
 const std::string& VideoDecoder::backend_detail() const noexcept { return impl_->detail; }
 std::uint64_t VideoDecoder::skipped() const noexcept { return impl_->skipped; }
+void VideoDecoder::set_stop_check(StopCheck check) { impl_->stop_check = std::move(check); }
 
 void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_t pts,
                           cudaStream_t stream, const DecodedFrameSink& sink) {
@@ -362,9 +398,16 @@ void VideoDecoder::decode(std::span<const std::uint8_t> access_unit, std::int64_
   while (impl.pts_of.size() > kMaxPendingIds) {
     impl.pts_of.erase(impl.pts_of.begin());
   }
-  impl.run(sink, [&](const detail::FrameSink& backend_sink) {
-    impl.session->decode(access_unit, id, stream, backend_sink);
-  });
+  const detail::StopScope stop_scope(impl.stop_check);
+  try {
+    impl.run(sink, [&](const detail::FrameSink& backend_sink) {
+      impl.session->decode(access_unit, id, stream, backend_sink);
+    });
+  } catch (...) {
+    // Whatever failed, from the hardware to the sink, the session's state is unknown.
+    impl.end_session();
+    throw;
+  }
 }
 
 void VideoDecoder::flush(cudaStream_t stream, const DecodedFrameSink& sink) {
@@ -375,11 +418,9 @@ void VideoDecoder::flush(cudaStream_t stream, const DecodedFrameSink& sink) {
   // The session ends whatever happens: the next access unit must be a keyframe.
   struct End {
     Impl& impl;
-    ~End() {
-      impl.session.reset();
-      impl.pts_of.clear();
-    }
+    ~End() { impl.end_session(); }
   } end{impl};
+  const detail::StopScope stop_scope(impl.stop_check);
   impl.run(sink, [&](const detail::FrameSink& backend_sink) {
     impl.session->flush(stream, backend_sink);
   });

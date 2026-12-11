@@ -44,6 +44,10 @@ holoscan::Error failure(const std::string& message) {
   return holoscan::Error{holoscan::ErrorCode::kFailure, "VideoEncoderOp: " + message};
 }
 
+holoscan::Error timed_out(const std::string& message) {
+  return holoscan::Error{holoscan::ErrorCode::kTimeout, "VideoEncoderOp: " + message};
+}
+
 std::uint64_t max_access_unit_bytes(const VideoEncoderConfig& config) {
   return static_cast<std::uint64_t>(config.max_width) *
              static_cast<std::uint64_t>(config.max_height) * 3U / 2U +
@@ -239,6 +243,14 @@ holoscan::expected<void, holoscan::Error> VideoEncoderOp::compute(
                                     config_.settings.frame_rate);
   }
 
+  // The encoder's waits for the hardware give up when the run stops; only during this compute().
+  const holoscan::CancellationView cancellation = context.cancellation();
+  state.encoder->set_stop_check([cancellation] { return cancellation.stop_requested(); });
+  struct ClearStopCheck {
+    VideoEncoder& encoder;
+    ~ClearStopCheck() { encoder.set_stop_check({}); }
+  } clear_stop_check{*state.encoder};
+
   EncodedFrame encoded;
   try {
     DeviceImage device_image = view->image;
@@ -257,6 +269,11 @@ holoscan::expected<void, holoscan::Error> VideoEncoderOp::compute(
     encoded = state.encoder->encode(device_image, pts, stream);
   } catch (const std::invalid_argument& error) {
     return holoscan::make_unexpected(invalid(error.what()));
+  } catch (const WaitCancelled&) {
+    // The run is stopping: this frame goes with it.
+    return {};
+  } catch (const DeviceTimeout& error) {
+    return holoscan::make_unexpected(timed_out(error.what()));
   } catch (const std::exception& error) {
     return holoscan::make_unexpected(failure(error.what()));
   }

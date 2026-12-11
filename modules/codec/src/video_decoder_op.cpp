@@ -57,6 +57,10 @@ holoscan::Error failure(const std::string& message) {
   return holoscan::Error{holoscan::ErrorCode::kFailure, "VideoDecoderOp: " + message};
 }
 
+holoscan::Error timed_out(const std::string& message) {
+  return holoscan::Error{holoscan::ErrorCode::kTimeout, "VideoDecoderOp: " + message};
+}
+
 std::size_t chroma_row_bytes(int width) { return 2 * static_cast<std::size_t>((width + 1) / 2); }
 
 // Bytes of one output image of `width` x `height`.
@@ -504,6 +508,16 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
     ++state.decoded;
   };
 
+  // The decoder's waits for the hardware give up when the run stops; only during this compute().
+  const holoscan::CancellationView cancellation = context.cancellation();
+  const auto stop_check = [cancellation] { return cancellation.stop_requested(); };
+  struct ClearStopCheck {
+    State& state;
+    ~ClearStopCheck() {
+      if (state.decoder) state.decoder->set_stop_check({});
+    }
+  } clear_stop_check{state};
+
   try {
     const Codec codec = from_schema(message.codec);
     if (size != 0) {
@@ -521,6 +535,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
         state.width = message.width;
         state.height = message.height;
       }
+      state.decoder->set_stop_check(stop_check);
       const auto entry = state.pending.emplace(message.pts, Pending{.header = message.header,
                                                                     .width = message.width,
                                                                     .height = message.height,
@@ -538,6 +553,7 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       }
     }
     if (end && state.decoder) {
+      state.decoder->set_stop_check(stop_check);
       state.decoder->flush(stream, sink);
       state.pending.clear();
       ++state.ends;
@@ -551,8 +567,18 @@ holoscan::expected<void, holoscan::Error> VideoDecoderOp::compute(
       state.pending.erase(state.pending.begin());
     }
   } catch (const EmitFailed& failed) {
+    // The decoder dropped its session, and the frames it held with it.
+    state.pending.clear();
     return holoscan::make_unexpected(failed.error);
+  } catch (const WaitCancelled&) {
+    // The run is stopping: the frames in the decoder go with it.
+    state.pending.clear();
+    return {};
+  } catch (const DeviceTimeout& error) {
+    state.pending.clear();
+    return holoscan::make_unexpected(timed_out(error.what()));
   } catch (const std::exception& error) {
+    state.pending.clear();
     return holoscan::make_unexpected(failure(error.what()));
   }
   return {};

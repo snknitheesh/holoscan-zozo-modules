@@ -20,13 +20,40 @@ target_compile_definitions(codec_operator_test PRIVATE ${_data})
 add_executable(codec_real_data_test real_data_test.cpp)
 target_link_libraries(codec_real_data_test PRIVATE holoscan::codec)
 
+# The front end over fake backends that time out and hang on demand (fault_test.cpp): the
+# module's sources without the hardware backends, which the test replaces.
+set(_module "${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_executable(
+  codec_fault_test
+  fault_test.cpp
+  "${_module}/src/bitstream.cpp"
+  "${_module}/src/codec_types.cpp"
+  "${_module}/src/color_convert.cu"
+  "${_module}/src/image_input.cpp"
+  "${_module}/src/test_video.cpp"
+  "${_module}/src/video_codec.cpp"
+  "${_module}/src/video_decoder_op.cpp"
+  "${_module}/src/video_encoder_op.cpp"
+)
+target_compile_features(codec_fault_test PRIVATE cxx_std_20 cuda_std_20)
+target_include_directories(
+  codec_fault_test
+  PRIVATE "${_module}/include" "${_module}/src" "${_generated_include_dir}"
+)
+target_link_libraries(
+  codec_fault_test
+  PRIVATE holoscan::core holoscan::sensor_io holoscan::testing CUDA::cudart holoscan_codec_schema
+)
+
 add_test(NAME codec_round_trip COMMAND codec_test)
+add_test(NAME codec_faults COMMAND codec_fault_test)
 add_test(NAME codec_operators COMMAND codec_operator_test)
 add_test(NAME codec_real_data COMMAND codec_real_data_test)
 set_tests_properties(
   codec_round_trip
   codec_operators
   codec_real_data
+  codec_faults
   PROPERTIES LABELS "codec;gpu" TIMEOUT 900 SKIP_RETURN_CODE 77
 )
 

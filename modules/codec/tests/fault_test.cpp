@@ -1,0 +1,343 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026 zozo
+// SPDX-License-Identifier: Apache-2.0
+//
+// VideoEncoder, VideoDecoder and their operators over fake backends that fail on demand, as a
+// hung video engine would: a wait that times out is a DeviceTimeout, after which the session is
+// dropped and the next frame starts a new one; a wait gives up when the caller's stop check asks;
+// the operators report a timeout as ErrorCode::kTimeout and a stopping run as no failure. The
+// fakes replace the hardware backends at link time (this binary builds the module's front end
+// from its sources, without them); they need a GPU only for the color conversion.
+
+#include <cuda_runtime_api.h>
+
+#include <array>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+#include <memory>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <holoscan/codec/video_codec.hpp>
+#include <holoscan/codec/video_decoder_op.hpp>
+#include <holoscan/codec/video_encoder_op.hpp>
+#include <holoscan/core/domain/tensor.hpp>
+#include <holoscan/testing/operator_test_harness.hpp>
+
+#include "backend.hpp"
+#include "test_support.hpp"
+#include "wait.hpp"
+
+namespace holoscan::codec {
+namespace {
+
+using std::chrono_literals::operator""ms;
+using Bytes = std::vector<std::uint8_t>;
+
+// What a fake backend does with a frame.
+enum class Behavior {
+  kWorks,
+  // Its wait for the hardware times out at once: a DeviceTimeout.
+  kTimesOut,
+  // Waits 30 s for the hardware, as a hung engine with the real deadline would; stoppable.
+  kWaitsLong,
+};
+
+struct Fakes {
+  std::atomic<Behavior> encode{Behavior::kWorks};
+  std::atomic<Behavior> decode{Behavior::kWorks};
+  std::atomic<int> encoders{0};
+  std::atomic<int> decoders{0};
+};
+Fakes& fakes() {
+  static Fakes instance;
+  return instance;
+}
+
+// An H.264 access unit that reads as a keyframe (SPS, PPS, IDR slice), and one that does not.
+const Bytes kKeyframe{0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x68, 0xce, 0, 0, 0, 1, 0x65, 0x88};
+const Bytes kInterframe{0, 0, 0, 1, 0x41, 0x9a};
+
+void behave(Behavior behavior, const char* what) {
+  if (behavior == Behavior::kTimesOut) {
+    if (!detail::poll_until([] { return false; }, 1ms, what)) {
+      detail::throw_timeout(what, 1ms);
+    }
+  } else if (behavior == Behavior::kWaitsLong) {
+    if (!detail::poll_until([] { return false; }, std::chrono::seconds{30}, what)) {
+      detail::throw_timeout(what, std::chrono::seconds{30});
+    }
+  }
+}
+
+class FakeEncoder final : public detail::EncoderBackend {
+ public:
+  FakeEncoder() { ++fakes().encoders; }
+  std::vector<std::uint8_t> encode(const detail::Nv12Frame& /*frame*/, bool keyframe,
+                                   cudaStream_t /*stream*/) override {
+    behave(fakes().encode, "fake encoder");
+    return keyframe ? kKeyframe : kInterframe;
+  }
+};
+
+class FakeDecoder final : public detail::DecoderBackend {
+ public:
+  FakeDecoder() {
+    ++fakes().decoders;
+    detail::check_cuda(cudaMallocPitch(&memory_, &pitch_, kSide, kSide * 3 / 2), "cudaMallocPitch");
+    detail::check_cuda(cudaMemset(memory_, 128, pitch_ * kSide * 3 / 2), "cudaMemset");
+  }
+  ~FakeDecoder() override { cudaFree(memory_); }
+  void decode(std::span<const std::uint8_t> /*access_unit*/, std::uint64_t id, cudaStream_t stream,
+              const detail::FrameSink& sink) override {
+    behave(fakes().decode, "fake decoder");
+    const auto* luma = static_cast<const std::uint8_t*>(memory_);
+    sink(detail::Nv12Frame{.luma = luma,
+                           .luma_pitch = pitch_,
+                           .chroma = luma + pitch_ * kSide,
+                           .chroma_pitch = pitch_,
+                           .width = kSide,
+                           .height = kSide},
+         id);
+    detail::sync_stream(stream, "fake decoder");
+  }
+  void flush(cudaStream_t /*stream*/, const detail::FrameSink& /*sink*/) override {}
+  [[nodiscard]] bool exact_ids() const noexcept override { return true; }
+
+ private:
+  static constexpr int kSide = 160;
+  void* memory_{};
+  std::size_t pitch_{};
+};
+
+}  // namespace
+
+// The hardware backends, replaced: nvcodec is the fake, v4l2 is missing.
+namespace detail {
+
+Probe probe_nvcodec_encoder(Codec /*codec*/) { return {.available = true, .detail = "fake"}; }
+Probe probe_nvcodec_decoder(Codec /*codec*/) { return {.available = true, .detail = "fake"}; }
+std::unique_ptr<EncoderBackend> create_nvcodec_encoder(const EncoderSettings& /*settings*/,
+                                                       int /*width*/, int /*height*/) {
+  return std::make_unique<FakeEncoder>();
+}
+std::unique_ptr<DecoderBackend> create_nvcodec_decoder(Codec /*codec*/, bool /*low_latency*/) {
+  return std::make_unique<FakeDecoder>();
+}
+Probe probe_v4l2_encoder(Codec /*codec*/) { return {.available = false, .detail = "missing"}; }
+Probe probe_v4l2_decoder(Codec /*codec*/) { return {.available = false, .detail = "missing"}; }
+std::unique_ptr<EncoderBackend> create_v4l2_encoder(const EncoderSettings& /*settings*/,
+                                                    int /*width*/, int /*height*/) {
+  throw std::runtime_error("v4l2 is missing");
+}
+std::unique_ptr<DecoderBackend> create_v4l2_decoder(Codec /*codec*/, bool /*low_latency*/) {
+  throw std::runtime_error("v4l2 is missing");
+}
+
+}  // namespace detail
+
+namespace {
+
+constexpr int kSide = 160;
+
+// A gray kSide x kSide RGB8 image in device memory, freed with the returned holder.
+struct GrayImage {
+  GrayImage() {
+    detail::check_cuda(cudaMalloc(&data, kSide * kSide * 3), "cudaMalloc");
+    detail::check_cuda(cudaMemset(data, 128, kSide * kSide * 3), "cudaMemset");
+  }
+  ~GrayImage() { cudaFree(data); }
+  GrayImage(const GrayImage&) = delete;
+  GrayImage& operator=(const GrayImage&) = delete;
+  [[nodiscard]] DeviceImage image() const {
+    return DeviceImage{.data = static_cast<const std::uint8_t*>(data),
+                       .pitch = kSide * 3,
+                       .width = kSide,
+                       .height = kSide};
+  }
+  void* data{};
+};
+
+EncoderSettings settings() {
+  EncoderSettings result;
+  result.backend = Backend::kNvcodec;
+  return result;
+}
+
+void reset_fakes() {
+  fakes().encode = Behavior::kWorks;
+  fakes().decode = Behavior::kWorks;
+  fakes().encoders = 0;
+  fakes().decoders = 0;
+}
+
+// A timeout is a DeviceTimeout, and drops the session: the next frame starts a new stream, with
+// a keyframe numbered 0.
+void check_encoder_timeout() {
+  reset_fakes();
+  const GrayImage gray;
+  VideoEncoder encoder(settings());
+  VERIFY(encoder.encode(gray.image(), 0, nullptr).index == 0);
+  VERIFY(encoder.encode(gray.image(), 1, nullptr).index == 1);
+  fakes().encode = Behavior::kTimesOut;
+  VERIFY(test::throws<DeviceTimeout>([&] { (void)encoder.encode(gray.image(), 2, nullptr); }));
+  fakes().encode = Behavior::kWorks;
+  const EncodedFrame next = encoder.encode(gray.image(), 3, nullptr);
+  VERIFY_MSG(fakes().encoders == 2, std::to_string(fakes().encoders) + " sessions");
+  VERIFY(next.index == 0 && next.keyframe);
+}
+
+// A timeout is a DeviceTimeout, and drops the session: access units are skipped until the next
+// keyframe starts a new one.
+void check_decoder_timeout() {
+  reset_fakes();
+  VideoDecoder decoder(Codec::kH264, Backend::kNvcodec);
+  VERIFY(decoder.decode(kKeyframe, 0, nullptr).size() == 1);
+  fakes().decode = Behavior::kTimesOut;
+  VERIFY(test::throws<DeviceTimeout>([&] { (void)decoder.decode(kInterframe, 1, nullptr); }));
+  fakes().decode = Behavior::kWorks;
+  VERIFY(decoder.decode(kInterframe, 2, nullptr).empty());
+  VERIFY(decoder.skipped() == 1);
+  VERIFY(decoder.decode(kKeyframe, 3, nullptr).size() == 1);
+  VERIFY_MSG(fakes().decoders == 2, std::to_string(fakes().decoders) + " sessions");
+}
+
+// A wait gives up, with WaitCancelled, once the stop check asks; long before its deadline.
+void check_stop_check() {
+  reset_fakes();
+  const GrayImage gray;
+  VideoEncoder encoder(settings());
+  fakes().encode = Behavior::kWaitsLong;
+  const auto start = std::chrono::steady_clock::now();
+  encoder.set_stop_check([start] { return std::chrono::steady_clock::now() - start > 50ms; });
+  VERIFY(test::throws<WaitCancelled>([&] { (void)encoder.encode(gray.image(), 0, nullptr); }));
+  VERIFY(std::chrono::steady_clock::now() - start < std::chrono::seconds{5});
+
+  VideoDecoder decoder(Codec::kH264, Backend::kNvcodec);
+  fakes().decode = Behavior::kWaitsLong;
+  decoder.set_stop_check([] { return true; });
+  VERIFY(test::throws<WaitCancelled>([&] { (void)decoder.decode(kKeyframe, 0, nullptr); }));
+}
+
+// A host tensor owning `bytes`, with `shape` (packed).
+std::shared_ptr<holoscan::Tensor> host_tensor(Bytes bytes, std::vector<std::int64_t> shape) {
+  struct Storage {
+    DLManagedTensor managed{};
+    std::vector<std::int64_t> shape;
+    Bytes bytes;
+  };
+  auto storage = std::make_unique<Storage>();
+  storage->shape = std::move(shape);
+  storage->bytes = std::move(bytes);
+  storage->managed.dl_tensor = {.data = storage->bytes.data(),
+                                .device = {kDLCPU, 0},
+                                .ndim = static_cast<std::int32_t>(storage->shape.size()),
+                                .dtype = {kDLUInt, 8, 1},
+                                .shape = storage->shape.data(),
+                                .strides = nullptr,
+                                .byte_offset = 0};
+  storage->managed.manager_ctx = storage.get();
+  storage->managed.deleter = [](DLManagedTensor* value) {
+    delete static_cast<Storage*>(value->manager_ctx);
+  };
+  return std::make_shared<holoscan::Tensor>(&storage.release()->managed);
+}
+
+holoscan::schema::ImageT image_message() {
+  holoscan::schema::ImageT image;
+  image.width = kSide;
+  image.height = kSide;
+  image.encoding = holoscan::schema::ImageEncoding_RGB8;
+  image.header = std::make_shared<holoscan::schema::HeaderT>();
+  image.header->capture_timestamp_ns = 1'000'000'000;
+  image.data = host_tensor(Bytes(kSide * kSide * 3, 128), {kSide, kSide, 3});
+  return image;
+}
+
+schema::EncodedVideoFrameT unit_message() {
+  schema::EncodedVideoFrameT unit;
+  unit.header = std::make_shared<holoscan::schema::HeaderT>();
+  unit.header->capture_timestamp_ns = 1'000'000'000;
+  unit.codec = schema::VideoCodec_H264;
+  unit.width = kSide;
+  unit.height = kSide;
+  unit.pts = 1'000'000'000;
+  unit.keyframe = true;
+  unit.data = host_tensor(kKeyframe, {static_cast<std::int64_t>(kKeyframe.size())});
+  return unit;
+}
+
+VideoEncoderConfig encoder_config() {
+  VideoEncoderConfig config;
+  config.settings = settings();
+  config.max_width = kSide;
+  config.max_height = kSide;
+  return config;
+}
+
+VideoDecoderConfig decoder_config() {
+  return VideoDecoderConfig{.backend = Backend::kNvcodec, .max_width = kSide, .max_height = kSide};
+}
+
+// The operators fail the run with ErrorCode::kTimeout on a timeout.
+void check_operator_timeouts() {
+  reset_fakes();
+  fakes().encode = Behavior::kTimesOut;
+  auto encoder = holoscan::testing::create_operator_test<VideoEncoderOp>(encoder_config());
+  encoder.push("image", image_message());
+  encoder.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
+  const auto encoded = encoder.run();
+  VERIFY_MSG(!encoded.ok() && encoded.describe_failure().find("kTimeout") != std::string::npos,
+             encoded.describe_failure());
+
+  fakes().decode = Behavior::kTimesOut;
+  auto decoder = holoscan::testing::create_operator_test<VideoDecoderOp>(decoder_config());
+  decoder.push("bitstream", unit_message());
+  decoder.output_device("image", holoscan::DeviceId{0});
+  decoder.capture_snapshot<holoscan::schema::ImageT>("image");
+  const auto decoded = decoder.run();
+  VERIFY_MSG(!decoded.ok() && decoded.describe_failure().find("kTimeout") != std::string::npos,
+             decoded.describe_failure());
+}
+
+// A run that stops while the hardware is waited for stops at once, without a failure from the
+// operator: its wait gives up.
+void check_operator_stops() {
+  reset_fakes();
+  fakes().encode = Behavior::kWaitsLong;
+  auto encoder = holoscan::testing::create_operator_test<VideoEncoderOp>(encoder_config());
+  encoder.push("image", image_message());
+  encoder.capture_snapshot<schema::EncodedVideoFrameT>("bitstream");
+  const auto start = std::chrono::steady_clock::now();
+  const auto result = encoder.run({.timeout = 500ms});
+  const auto took = std::chrono::steady_clock::now() - start;
+  VERIFY_MSG(took < std::chrono::seconds{10},
+             "the run took " +
+                 std::to_string(std::chrono::duration_cast<std::chrono::seconds>(took).count()) +
+                 " s");
+  VERIFY_MSG(result.describe_failure().find("VideoEncoderOp") == std::string::npos,
+             result.describe_failure());
+}
+
+}  // namespace
+}  // namespace holoscan::codec
+
+int main() {
+  using namespace holoscan::codec;  // NOLINT(build/namespaces)
+  int devices = 0;
+  if (cudaGetDeviceCount(&devices) != cudaSuccess || devices == 0) {
+    std::cout << "SKIPPED: no CUDA device\n";
+    return test::kSkipped;
+  }
+  return test::run({
+      {"a timeout drops the encoder's session", check_encoder_timeout},
+      {"a timeout drops the decoder's session", check_decoder_timeout},
+      {"a stop check ends a wait", check_stop_check},
+      {"the operators report a timeout as kTimeout", check_operator_timeouts},
+      {"a stopping run ends the encoder's wait", check_operator_stops},
+  });
+}
