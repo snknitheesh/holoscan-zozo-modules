@@ -443,6 +443,8 @@ void check_rejects_models() {
   Sam3SegmentationConfig missing = stub_config();
   missing.encoder = g_directory / "no_such_model.onnx";
   check_run_fails(missing, image, "cannot load");
+  // With the GPU's memory, which an engine that does not fit runs out of.
+  check_run_fails(missing, image, "MiB free of");
 }
 
 // What `body` writes to the standard output and error, where the SDK logs.

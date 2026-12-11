@@ -159,11 +159,24 @@ std::shared_ptr<infer::InferenceSpecs> decoder_specs(const Sam3SegmentationConfi
   return make_specs(config, kDecoderName, config.decoder, std::move(inputs), kDecoderOutputNames);
 }
 
+// The GPU's free and total memory, for a failure that may be for want of it.
+std::string gpu_memory_text() {
+  std::size_t free = 0;
+  std::size_t total = 0;
+  if (cudaMemGetInfo(&free, &total) != cudaSuccess) {
+    cudaGetLastError();
+    return "GPU memory unknown";
+  }
+  return "GPU memory: " + std::to_string(free >> 20U) + " MiB free of " +
+         std::to_string(total >> 20U) + " MiB";
+}
+
 void load(infer::InferContext& context, std::shared_ptr<infer::InferenceSpecs>& specs,
           const std::filesystem::path& model) {
   const infer::InferStatus status = context.set_inference_params(specs);
   if (status.get_code() != infer::holoinfer_code::H_SUCCESS) {
-    fail_start("cannot load " + model.string() + ": " + status.get_message());
+    fail_start("cannot load " + model.string() + ": " + status.get_message() + " (" +
+               gpu_memory_text() + ")");
   }
 }
 
