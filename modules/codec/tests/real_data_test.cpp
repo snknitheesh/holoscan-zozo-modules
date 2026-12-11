@@ -85,7 +85,9 @@ struct Setting {
   RateControl rate_control;
   std::uint32_t bitrate;
   int qp;
-  // Mean PSNR over the recording; measured on the RTX 5090 at 1.5 to 3 dB more.
+  // Mean PSNR over the recording. Set from the module author's own stereo-camera recordings,
+  // which are not published: each is the lowest mean measured over them on the RTX 5090, less 1.5
+  // to 3 dB of margin. Other recordings may need other bounds; CI, which has none, skips this test.
   double min_mean_psnr;
 };
 
