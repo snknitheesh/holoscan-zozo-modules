@@ -9,6 +9,11 @@
 # display index of each access unit, in decode order. NVENC in this module never makes B-frames;
 # these streams test the decoders on streams from other encoders.
 #
+# The streams are committed, a recorded exception to the repository's rule against binary media:
+# the CI image has no encoder that makes B-frames, so the tests cannot make them. They are
+# synthetic (the module's own test video, no recording), 53 KB and 87 KB; remake them only when
+# the test video changes.
+#
 #   tests/data/make_reordered_streams.sh   (needs a C++20 compiler and ffmpeg with both encoders)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

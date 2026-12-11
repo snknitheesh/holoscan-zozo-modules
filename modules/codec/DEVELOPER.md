@@ -79,4 +79,7 @@ VideoDecoderOp ─► VideoDecoder ─► DecoderBackend: nvcodec_decoder.cpp | 
 - A new backend or setting needs a case in `codec_round_trip`; a new port or behavior of an
   operator, a case in `codec_operators`; a change to the Annex-B reader, a case in `codec_host`.
 - `tests/data/make_reordered_streams.sh` remakes the reordered streams (FFmpeg with libx264 and
-  libx265); their `.order` files list each access unit's display index in decode order.
+  libx265); their `.order` files list each access unit's display index in decode order. The two
+  streams are committed as a recorded exception to the rule against binary media (see the
+  README's tests section): keep them synthetic, small, and remade only when the test video
+  changes. Add no other binary test data.

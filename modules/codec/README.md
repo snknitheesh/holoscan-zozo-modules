@@ -306,8 +306,12 @@ Another project can also build the module with `add_subdirectory()` or `FetchCon
 `HOLOSCAN_CODEC_BUILD_TESTING` is `ON`.
 
 The tests generate their own frames, apart from two short streams with B-frames from other
-encoders in [`tests/data/`](tests/data/) (made from the test video by
-`make_reordered_streams.sh`) and the real-data test. Those that need hardware skip (exit 77) where
+encoders in [`tests/data/`](tests/data/) and the real-data test. Those two streams
+(`reordered.h264`, 53 KB, and `reordered.h265`, 87 KB) are the one exception to the repository's
+rule against committed binary media: NVENC in this module never makes B-frames, and the CI image
+has no other encoder, so the decoders' reordering could not be tested without them. They are
+synthetic: the first 30 frames of the module's own test video at 320x240, encoded by FFmpeg's
+libx264 and libx265, which `tests/data/make_reordered_streams.sh` remakes. Those that need hardware skip (exit 77) where
 no backend can encode and decode, saying why; in CI (`HOLOSCAN_CI_PLATFORM` set) they fail
 instead, and check that the lane's backend works: `kNvcodec` on x86_64 and Jetson Thor, `kV4l2`
 on Jetson Orin.
